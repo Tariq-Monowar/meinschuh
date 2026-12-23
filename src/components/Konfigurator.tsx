@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'rea
 import Link from '@/lib/router';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, Footprints, Layers, Palette, RotateCcw, Send, SlidersHorizontal, type LucideIcon } from 'lucide-react';
-import { createDesignAi } from '@/lib/api';
+import { ApiFehler, createDesignAi } from '@/lib/api';
 import type { Outsole } from '@/lib/shoe3d/sole/soleData';
 import { LACE_COLORS } from '@/lib/leder';
 import { useColorCard } from '@/lib/farbkarte';
@@ -15,10 +15,11 @@ import { aussehen, sohleIn3d } from './aussehen';
 import { KNOPF, KNOPF_HELL, Lederstueck, PfeilLinks, PfeilRechts, Vor, Zurueck, useSchmal } from './bausteine';
 import Buehne3d, { type Buehne3dGriff } from './Buehne3d';
 import Danke from './Danke';
-import { gruppenVon, useEntwurf, verwerfen, type EntwurfSteuerung, type Ledergruppe, type Modus, type Stand } from './entwurf';
+import { gruppenVon, useEntwurf, verwerfen, type EntwurfSteuerung, type Ledergruppe, type Modus, type Stand, type Vorlage } from './entwurf';
 import { lederName, merkeKarte } from './farben';
 import { ehrlicherText, kiAnfrage, kiAnwenden, senkelWunsch, type KiAntwort, type KiLage } from './ki';
 import { gewaehlteSohle, gummiHex } from './laufsohlen';
+import { absenden, meinEntwurf, neueId } from './gesendet';
 import { fotoQuelle, type Modell, type Variante } from './modelle';
 import { NichtGefunden } from './Modellseite';
 import SchrittBoden from './SchrittBoden';
@@ -97,20 +98,17 @@ const NUR_BREIT = 'max-[700px]:hidden min-[981px]:max-[1240px]:hidden';
 
 const KI_BEISPIELE = ['Ganz in Schwarz', 'Sohle in Weiß', 'Etwas Eleganteres', 'Überrasch mich'];
 
-/** No order reaches the server yet: the number only counts up while the page is open */
-let naechsteNummer = 2042;
-
 const warten = (ms: number) => new Promise((weiter) => window.setTimeout(weiter, ms));
 
 /** The configurator: the shoe on the left, five steps on the right, the assistant beside them. */
-export default function Konfigurator({ id, variante }: { id: string; variante: string | null }) {
+export default function Konfigurator({ id, variante, entwurf }: { id: string; variante: string | null; entwurf: string | null }) {
   const gefunden = useModell(id);
   // (the collection of the last visit is there at once, the server's answer later: the page must not start again
   // then, unless the shoe got another 3D file meanwhile – the old one is gone from storage)
   const [modell, setModell] = useState<Modell | null>(gefunden ?? null);
   if (gefunden && (!modell || (gefunden !== modell && gefunden.drei?.stage.url !== modell.drei?.stage.url))) setModell(gefunden);
 
-  if (modell) return <Gestalten modell={modell} variante={variante} />;
+  if (modell) return <Gestalten modell={modell} variante={variante} entwurf={entwurf} />;
   return gefunden === null ? <NichtGefunden /> : <div aria-busy className="h-screen bg-[#f3f1ed]" />;
 }
 
@@ -234,9 +232,13 @@ function useKiKontext({
   useEffect(() => void setzeTiefe(tiefe), [tiefe]);
 }
 
-function Gestalten({ modell, variante }: { modell: Modell; variante: string | null }) {
+function Gestalten({ modell, variante, entwurf }: { modell: Modell; variante: string | null; entwurf: string | null }) {
   useSeitentitel(`${modell.name} gestalten`);
-  const steuerung = useEntwurf(modell, variante);
+  const [vorlage] = useState<Vorlage | null>(() => {
+    const gesendet = meinEntwurf(entwurf);
+    return gesendet && { jetzt: gesendet.jetzt, name: gesendet.name, wunsch: gesendet.wunsch, gesendet: gesendet.id };
+  });
+  const steuerung = useEntwurf(modell, variante, vorlage);
   const { stand, setzen, schritt } = steuerung;
   const { jetzt } = stand;
   const gruppen = useMemo(() => gruppenVon(modell, jetzt), [modell, jetzt]);
@@ -250,7 +252,9 @@ function Gestalten({ modell, variante }: { modell: Modell; variante: string | nu
   merkeKarte(karte.colors);
   const futterkarte = useColorCard('innenfutter');
   const sohlen = useLaufsohlen();
-  const [danke, setDanke] = useState<{ code: string; vorname: string; bild: string } | null>(null);
+  const [danke, setDanke] = useState<{ code: string; vorname: string; bild: string; geaendert: boolean } | null>(null);
+  const [sendet, setSendet] = useState(false);
+  const [neu] = useState(neueId);
   const buehne = useRef<Buehne3dGriff>(null);
 
   const [anfang] = useState(() => anfangVon(stand.schritt, modell));
@@ -299,6 +303,7 @@ function Gestalten({ modell, variante }: { modell: Modell; variante: string | nu
   }, [stand.schritt]);
 
   const weiter = async () => {
+    if (sendet) return;
     if (stand.schritt === LAUFSOHLE && !jetzt.sohle) {
       setzen({ fehlt: 'Wähle eine Laufsohle oder überlass sie deinem Techniker.' });
     } else if (stand.schritt < FERTIG) {
@@ -307,10 +312,24 @@ function Gestalten({ modell, variante }: { modell: Modell; variante: string | nu
       setzen({ fehlt: 'Bitte trag noch den Namen ein.' });
       document.getElementById('kunde-name')?.focus();
     } else {
-      const bild = (await buehne.current?.bild().catch(() => null)) ?? modell.foto;
-      setDanke({ code: `K-${naechsteNummer++}`, vorname: stand.name.trim().split(/\s+/)[0], bild });
-      verwerfen(modell.id);
-      window.scrollTo({ top: 0 });
+      setSendet(true);
+      setzen({ fehlt: '' });
+      try {
+        const bild = (await buehne.current?.bild().catch(() => null)) ?? null;
+        const antwort = await absenden({ modell, stand, bild, futterfarben: futterkarte.colors, sohlen: sohlen.list, neu });
+        setDanke({ ...antwort, vorname: stand.name.trim().split(/\s+/)[0], bild: bild ?? modell.foto });
+        verwerfen(modell.id);
+        window.scrollTo({ top: 0 });
+      } catch (fehler) {
+        const zuViele = fehler instanceof ApiFehler && fehler.response.status === 429;
+        setzen({
+          fehlt: zuViele
+            ? 'Von hier wurden gerade sehr viele Entwürfe gesendet. Bitte versuch es in einer Stunde noch einmal.'
+            : 'Das Senden hat nicht geklappt. Dein Entwurf ist noch da, bitte versuch es gleich noch einmal.',
+        });
+      } finally {
+        setSendet(false);
+      }
     }
   };
 
@@ -430,9 +449,22 @@ function Gestalten({ modell, variante }: { modell: Modell; variante: string | nu
               >
                 <Orb groesse={34} aktiv={kiArbeitet} />
               </button>
-              <button type="button" onClick={weiter} className={cn(KNOPF, 'min-h-14 flex-1 px-5 text-[16.5px] max-[420px]:text-[15px]')}>
-                {aktuell.weiter}
-                <PfeilRechts />
+              <button
+                type="button"
+                onClick={weiter}
+                aria-busy={sendet}
+                className={cn(
+                  KNOPF,
+                  'min-h-14 flex-1 px-5 text-[16.5px] max-[420px]:text-[15px]',
+                  sendet && 'cursor-wait opacity-70'
+                )}
+              >
+                {sendet
+                  ? 'Wird gesendet …'
+                  : stand.schritt === FERTIG && stand.gesendet
+                    ? 'Änderung senden'
+                    : aktuell.weiter}
+                {sendet ? null : <PfeilRechts />}
               </button>
             </div>
           </div>

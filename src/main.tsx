@@ -10,7 +10,7 @@ const ladeKonfigurator = () => import('@/components/Konfigurator');
 const Modellseite = lazy(ladeModellseite);
 const Konfigurator = lazy(ladeKonfigurator);
 
-/** `/`, `/<shoe>` and `/<shoe>/gestalten?variante=<design>` */
+/** `/`, `/<shoe>` and `/<shoe>/gestalten?variante=<design>` (or `?entwurf=<sent design>`) */
 function Seite() {
   const { teile, suche, neu } = useWeg();
   const [id, unterseite] = teile;
@@ -21,7 +21,10 @@ function Seite() {
   }, [neu, id, unterseite]);
 
   if (!id) return <Startseite />;
-  if (unterseite === 'gestalten') return <Konfigurator key={id} id={id} variante={suche.get('variante')} />;
+  if (unterseite === 'gestalten') {
+    const entwurf = suche.get('entwurf');
+    return <Konfigurator key={`${id} ${entwurf}`} id={id} variante={suche.get('variante')} entwurf={entwurf} />;
+  }
   return <Modellseite key={id} id={id} />;
 }
 

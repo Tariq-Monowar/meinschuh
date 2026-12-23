@@ -5,7 +5,20 @@ import { KNOPF } from './bausteine';
 const LEISE = [0.2, 0.8, 0.2, 1] as const;
 
 /** After „An meinen Techniker senden“. */
-export default function Danke({ code, vorname, modell, bild }: { code: string; vorname: string; modell: string; bild: string }) {
+export default function Danke({
+  code,
+  vorname,
+  modell,
+  bild,
+  geaendert,
+}: {
+  code: string;
+  vorname: string;
+  modell: string;
+  bild: string;
+  /** It was sent before and is changed now */
+  geaendert: boolean;
+}) {
   return (
     <div className="grid min-h-dvh grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] gap-3 bg-[#f3f1ed] p-3">
       <motion.div
@@ -51,12 +64,18 @@ export default function Danke({ code, vorname, modell, bild }: { code: string; v
           Danke, {vorname}!
         </h1>
         <p className="max-w-115 text-[18px] leading-relaxed text-[#3d423f]">
-          Dein {modell} liegt jetzt bei deinem Techniker. Er ergänzt Maße, Sohlenaufbau und Innenleben und meldet sich
+          {geaendert
+            ? `Deine Änderung an ${modell} liegt jetzt bei deinem Techniker.`
+            : `Dein ${modell} liegt jetzt bei deinem Techniker.`}{' '}
+          Er ergänzt Maße, Sohlenaufbau und Innenleben und meldet sich
           mit dem Preis bei dir.
+        </p>
+        <p className="-mt-2 max-w-115 text-[16px] text-[#5b605c]">
+          Noch etwas ändern? Deinen Entwurf findest du auf der Startseite.
         </p>
         <div>
           <Link href="/" className={KNOPF}>
-            Nächsten Schuh gestalten
+            Zur Startseite
           </Link>
         </div>
       </motion.div>

@@ -53,7 +53,12 @@ export interface Stand {
   fehlt: string;
   name: string;
   wunsch: string;
+  /** Id of the sent design this one changes; null: a new one */
+  gesendet: string | null;
 }
+
+/** A sent design, to go on with */
+export type Vorlage = Pick<Stand, 'jetzt' | 'name' | 'wunsch' | 'gesendet'>;
 
 export const KLETT = { wieImBild: true, art: 'Normal umgelegt', anzahl: '2', breite: '25 mm' };
 export const NAEHTE = ['Ton in Ton', 'Weiß', 'Schwarz'];
@@ -94,6 +99,7 @@ const neuerStand = (modell: Modell, varianteId?: string | null): Stand => ({
   fehlt: '',
   name: '',
   wunsch: '',
+  gesendet: null,
 });
 
 export interface Ledergruppe {
@@ -195,11 +201,26 @@ function teilZuordnen(stand: Stand, index: number): Stand {
 const offen = new Map<string, Stand>();
 export const verwerfen = (modell: string) => void offen.delete(modell);
 
-export function useEntwurf(modell: Modell, varianteId: string | null) {
+/** Fits the shoe as it is today: its parts may have changed since the design was sent */
+const passt = (modell: Modell, { leder, teile }: Entwurf) => modell.teile.every(({ id }) => Boolean(leder[teile[id]]));
+
+function anfangsStand(modell: Modell, varianteId: string | null, vorlage: Vorlage | null): Stand {
+  const liegt = offen.get(modell.id);
   // (called with a design of the start page: that one, not the draft left open)
-  const [stand, setStand] = useState<Stand>(
-    () => (varianteId ? undefined : offen.get(modell.id)) ?? neuerStand(modell, varianteId)
-  );
+  if (varianteId) return neuerStand(modell, varianteId);
+  if (!vorlage) return liegt && !liegt.gesendet ? liegt : neuerStand(modell);
+  if (liegt?.gesendet === vorlage.gesendet) return liegt;
+  const neu = neuerStand(modell);
+  return {
+    ...neu,
+    ...vorlage,
+    jetzt: passt(modell, vorlage.jetzt) ? { ...neu.jetzt, ...vorlage.jetzt } : neu.jetzt,
+    besucht: neu.besucht.map(() => true),
+  };
+}
+
+export function useEntwurf(modell: Modell, varianteId: string | null, vorlage: Vorlage | null) {
+  const [stand, setStand] = useState<Stand>(() => anfangsStand(modell, varianteId, vorlage));
   useEffect(() => void offen.set(modell.id, stand), [modell.id, stand]);
 
   /** Page only: nothing to take back */

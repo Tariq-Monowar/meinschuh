@@ -1,6 +1,6 @@
 import { kundenZugang, kundenZugangAus } from './zugang';
 
-type Anfrage = { params?: Record<string, string | number | boolean | null | undefined>; body?: unknown; timeout?: number; signal?: AbortSignal };
+type Anfrage = { params?: Record<string, string | number | boolean | null | undefined>; body?: unknown; methode?: 'PATCH'; timeout?: number; signal?: AbortSignal };
 
 /** The server answered, but not with what was asked for */
 export class ApiFehler extends Error {
@@ -13,14 +13,14 @@ export class ApiFehler extends Error {
  * Everything this site asks the server for. The customer login goes with every request; the server lets it into
  * these routes only (role CUSTOMER). Rejects with an ApiFehler (`response`), or without `response` when no answer came.
  */
-async function api(pfad: string, { params = {}, body, timeout, signal }: Anfrage = {}) {
+async function api(pfad: string, { params = {}, body, methode, timeout, signal }: Anfrage = {}) {
   // (waits until the link of the address is taken; without an access nothing is asked)
   const { session } = await kundenZugang();
   const url = new URL(import.meta.env.VITE_API_ENDPOINT + pfad);
   for (const [name, wert] of Object.entries(params)) if (wert !== undefined && wert !== null) url.searchParams.set(name, String(wert));
   const enden = [signal, timeout ? AbortSignal.timeout(timeout) : undefined].filter((ende) => ende !== undefined);
   const antwort = await fetch(url, {
-    method: body === undefined ? 'GET' : 'POST',
+    method: methode ?? (body === undefined ? 'GET' : 'POST'),
     headers: {
       Authorization: session,
       'X-Timezone': Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
@@ -57,6 +57,42 @@ export const transcribeSpeech = async (audio: Blob, dateiname: string, sprache?:
   const data = await api('/v3/three-d-model/speech/transcribe', { body: form, timeout: 20000, signal });
   return data as { success: boolean; data?: { text: string; language: string | null } };
 };
+
+export interface EntwurfSendung {
+  id: string;
+  shoe_id: string;
+  customer_name: string;
+  wish: string;
+  /** JSON, see guid.txt of v3/customer-design */
+  design: string;
+  /** The designed shoe; null: no 3D */
+  image: Blob | null;
+}
+
+/** The designed shoe to the partner; `aendern`: it was sent before, with this id. 404 then: ordered or deleted */
+export const sendDesign = async ({ image, ...felder }: EntwurfSendung, aendern: boolean) => {
+  const form = new FormData();
+  for (const [name, wert] of Object.entries(felder)) form.append(name, wert);
+  if (image) form.append('image', image, 'entwurf');
+  const { data } = await api(aendern ? `/v3/customer-design/update/${felder.id}` : '/v3/customer-design/create', {
+    body: form,
+    methode: aendern ? 'PATCH' : undefined,
+    timeout: 60000,
+  });
+  return data as { id: string; code: string };
+};
+
+export interface GesendeterEntwurf {
+  id: string;
+  code: string;
+  image: string | null;
+  sent_at: string;
+  ordered_at: string | null;
+}
+
+/** Where the designs of this browser stand; one that is missing was deleted by the partner */
+export const getMyDesigns = async (ids: string[]) =>
+  (await api('/v3/customer-design/get-mine', { params: { ids: ids.join(',') } })).data as GesendeterEntwurf[];
 
 export type FarbkartenArt = 'ledertypen' | 'innenfutter';
 

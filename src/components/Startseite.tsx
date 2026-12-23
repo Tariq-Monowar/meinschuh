@@ -10,6 +10,7 @@ import { lederName, merkeKarte } from './farben';
 import { BEIDE, FOTO_KARTE, fotoQuelle, merkeKartenbild, seitenfotoVorladen, type Modell } from './modelle';
 import { usePartner } from './partner';
 import { useSeitentitel } from './seitentitel';
+import MeineEntwuerfe from './MeineEntwuerfe';
 import { useKollektion } from './useKollektion';
 
 type Kollektion = ReturnType<typeof useKollektion>;
@@ -115,6 +116,8 @@ export default function Startseite() {
           </span>
         </div>
       </header>
+
+      <MeineEntwuerfe modelle={kollektion.modelle} className={SPALTE} />
 
       <Auftakt modelle={kollektion.modelle} />
 
