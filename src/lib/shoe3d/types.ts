@@ -41,8 +41,6 @@ export interface ShoeModel {
   url: string;
   /** Size of that file, for the loading bar (a compressed answer does not tell it). */
   bytes: number;
-  /** The shoe measured for soles built to typed heights (JSON, see sole/soleData.ts); unset: only its own sole. */
-  sole?: string;
   /** Picture of the stitches, white on black, on the model's texture coordinates; unset: their colour cannot be changed. */
   stitches?: string;
   /** Mesh names of each part. */
@@ -53,6 +51,8 @@ export interface ShoeModel {
   toeX: 1 | -1;
   /** Which side of z is the shoe's outer side. */
   outerZ: 1 | -1;
+  /** Which side of z is the inner side of the foot (some models are left shoes, shown from the side of their photo). */
+  innerZ: 1 | -1;
   /**
    * The delivered look of some objects finished otherwise, by mesh name (as the 3D project's `ownLeather`): a croco
    * delivered as a mirror gets a satin shine and no normal map, a foiled heel its colour … Unset: as delivered.

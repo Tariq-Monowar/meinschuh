@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { ShoeModel, StageView } from './types';
 
 /** More than the buttons offer: views of the place a field of the form is about. */
-export type CameraView = StageView | 'sohle' | 'innen' | 'schaftrand' | 'schnuerung' | 'seite' | 'innenseite' | 'hinten';
+export type CameraView = StageView | 'sohle' | 'innen' | 'schaftrand' | 'schnuerung' | 'seite' | 'innenseite' | 'hinten' | 'absatz';
 
 interface ViewSpec {
   /** Degrees round the shoe from its outer side: + towards the toe, − towards the heel. */
@@ -30,6 +30,7 @@ const VIEWS: Record<CameraView, ViewSpec> = {
   schnuerung: { turn: 48, lift: 30, from: 0.12, to: 0.88, fill: 1.1 },
   seite: { turn: 4, lift: 8, from: 0, to: 0.72, fill: 0.98 },
   innenseite: { turn: 170, lift: 9, from: 0, to: 0.8, fill: 0.96 },
+  absatz: { turn: -86, lift: 3, from: -0.02, to: 0.3, fill: 0.95 },
   hinten: { turn: -52, lift: 9, from: -0.04, to: 0.4, fill: 1.02 },
 };
 
@@ -44,9 +45,10 @@ export interface CameraPose {
 
 /**
  * Where the camera stands for a view: as close as the framed piece of the shoe allows, whatever the stage's
- * shape. `aspect` and `fov` are those of the room left free by the controls lying over the stage.
+ * shape. `aspect` and `fov` are those of the room left free by the controls lying over the stage; `floorY`: where
+ * a built sole ends.
  */
-export function poseOf(view: CameraView, shoe: ShoeModel, box: THREE.Box3, fov: number, aspect: number): CameraPose {
+export function poseOf(view: CameraView, shoe: ShoeModel, box: THREE.Box3, fov: number, aspect: number, floorY = Infinity): CameraPose {
   const { turn, lift, from, to, fill, below = 0 } = VIEWS[view];
   const length = box.max.x - box.min.x;
   const heelX = shoe.toeX > 0 ? box.min.x : box.max.x;
@@ -54,7 +56,7 @@ export function poseOf(view: CameraView, shoe: ShoeModel, box: THREE.Box3, fov: 
   const piece = box.clone();
   piece.min.x = Math.min(xAt(from), xAt(to));
   piece.max.x = Math.max(xAt(from), xAt(to));
-  piece.min.y -= below;
+  piece.min.y = Math.min(piece.min.y - below, floorY);
 
   const [a, b] = [THREE.MathUtils.degToRad(turn), THREE.MathUtils.degToRad(lift)];
   const back = new THREE.Vector3(Math.sin(a) * Math.cos(b) * shoe.toeX, Math.sin(b), Math.cos(a) * Math.cos(b) * shoe.outerZ);

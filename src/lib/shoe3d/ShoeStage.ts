@@ -7,7 +7,7 @@ import { LeatherTextures } from './leatherTextures';
 import { loadShoe, type LoadedShoe } from './loadShoe';
 import { LIGHT_COLOR, PartHighlight } from './partHighlight';
 import { BuiltSole, type SoleMarks } from './sole/builtSole';
-import { SOLE_PARTS, type SoleChoice, type SoleData } from './sole/soleData';
+import { SOLE_PARTS, type SoleChoice } from './sole/soleData';
 import { FLOOR_Y, Studio } from './studio';
 import { softNeutralToneMapping } from './toneMapping';
 import { Thread } from './thread';
@@ -66,6 +66,8 @@ const CAREFUL_RATIO = 0.75;
 const SLIDE_MS = 250;
 /** The camera moved less than this (squared, scene units): it stands still. */
 const STILL = 1e-12;
+/** The floor under a sole just built lies this much (scene units, about 1 cm) off the one the view was made for. */
+const FLOOR_MOVED = 0.08;
 /** Pressed and moved up to this far (px) is still a click. */
 const CLICK = 5;
 /** Seen from no more than this (degrees) beside its own view, a place still counts as in sight. */
@@ -165,6 +167,9 @@ export class ShoeStage {
   private soleFaded = false;
   private heel: [Vec3, Vec3] | null = null;
   private readonly zips = new Map<boolean, Vec3[]>();
+
+  /** The floor the camera was last placed for. */
+  private framedFloor = FLOOR_Y;
 
   private size = { width: 0, height: 0 };
   private insets: StageInsets = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -492,6 +497,8 @@ export class ShoeStage {
     const { root, tilt } = this.loaded!;
     this.rest.copy(tilt.matrixWorld).invert().premultiply(root.matrixWorld);
     this.shadowsDue = true;
+    // (a sole much higher than the one the camera was placed for would stand out of the picture)
+    if (!this.turned && Math.abs(this.floorY - this.framedFloor) > FLOOR_MOVED) this.place(this.shown);
     const now = performance.now();
     this.slides = now - this.soleChanged < SLIDE_MS;
     this.soleChanged = now;
@@ -503,12 +510,10 @@ export class ShoeStage {
 
   /** What a built sole needs, its shaders compiled beside the page: the sole before stays until then. */
   private async makeSole(choice: SoleChoice): Promise<BuiltSole> {
-    if (!this.shoe.sole) throw new Error('3D model: no sole data');
-    const response = await fetch(this.shoe.sole, { signal: this.abort.signal });
-    if (!response.ok) throw new Error(`3D sole: ${response.status}`);
-    const data: SoleData = await response.json();
+    // (measuring the shoe takes a moment: the page shows what was clicked first)
+    await nextFrame();
     if (this.closed || !this.loaded) throw new Error('stage closed');
-    const sole = new BuiltSole(data, this.loaded, this.textures);
+    const sole = new BuiltSole(this.loaded, this.shoe, this.textures);
     for (const { mesh, part } of sole.bodies) this.highlight.add(mesh, part);
     await sole.wear(choice);
     if (!this.closed) await this.compile(sole.group);
@@ -584,12 +589,13 @@ export class ShoeStage {
     const { w, h } = this.room();
     // (the field of view is the whole stage's height: a lower room needs a wider look)
     const roomFov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(FOV) / 2) * (h / this.size.height)));
-    return poseOf(view, this.shoe, box, roomFov, w / h);
+    return poseOf(view, this.shoe, box, roomFov, w / h, this.floorY);
   }
 
   private place(animate: boolean) {
     const to = this.poseFor(this.view);
     if (!to) return;
+    this.framedFloor = this.floorY;
     const distance = to.position.distanceTo(to.target);
     this.controls.minDistance = Math.min(1.2, distance * 0.5);
     this.controls.maxDistance = Math.max(5.2, distance * 1.3);
@@ -780,7 +786,7 @@ export class ShoeStage {
     const { loaded, renderer, canvas: own } = this;
     if (!loaded || !this.shown || this.closed || !this.size.width || renderer.getContext().isContextLost()) return null;
     const camera = new THREE.PerspectiveCamera(FOV, width / height, 0.1, 40);
-    const { position, target } = poseOf('ganz', this.shoe, loaded.box, FOV, width / height);
+    const { position, target } = poseOf('ganz', this.shoe, loaded.box, FOV, width / height, this.floorY);
     camera.position.copy(position);
     camera.lookAt(target);
     camera.updateMatrixWorld();

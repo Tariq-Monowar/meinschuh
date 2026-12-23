@@ -101,9 +101,17 @@ export async function loadShoe(
   const root = new THREE.Group();
   const tilt = new THREE.Group();
   root.add(tilt);
-  tilt.add(...gltf.scene.children);
+  const placed = new THREE.Group();
+  tilt.add(placed);
+  placed.add(...gltf.scene.children);
 
-  const box = new THREE.Box3().setFromObject(root);
+  let box = new THREE.Box3().setFromObject(root);
+  // (a file with the shoe's length along z, GARMISCH: shown turned to lie along x, as views and sole expect)
+  if (box.max.z - box.min.z > box.max.x - box.min.x) {
+    placed.rotation.y = Math.PI / 2;
+    root.updateMatrixWorld(true);
+    box = new THREE.Box3().setFromObject(root);
+  }
   const center = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
   const scale = LENGTH / Math.max(size.x, size.y, size.z);

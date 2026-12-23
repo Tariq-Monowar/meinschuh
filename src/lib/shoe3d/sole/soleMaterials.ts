@@ -1,24 +1,33 @@
 import * as THREE from 'three';
 import type { LeatherTextures } from '../leatherTextures';
-import type { Outsole, OutsoleId } from './soleData';
+import type { Outsole, OutsoleId, Welt } from './soleData';
 
 const FOLDER = '/konfigurator/sohle';
 
 /** 1 mm on the shoe in scene units. */
 const MM = 0.0076;
 
-/** The Laufsohlen are sheet rubber: one picture of the tread covers this many mm and repeats. */
-interface Tread {
+/** Sheet rubber: one picture of the tread covers this many mm and repeats. null: the picture is the whole sole. */
+interface Sheet {
   width: number;
   height: number;
   /** A drawn picture repeats as it is; a photo is tiled mirrored, so its edges meet. */
   seamless?: true;
 }
-const TREADS: Record<OutsoleId, Tread> = {
+const TREADS: Record<OutsoleId, Sheet | null> = {
   'astro-star': { width: 56, height: 48.49, seamless: true },
   'safe-walking-7120': { width: 48, height: 41.56, seamless: true },
   trekking: { width: 76, height: 56.7 },
   netzprofil: { width: 90, height: 67.5 },
+  'zeus-su621': null,
+  friedrich: null,
+  zegama: null,
+  'jumping-519': null,
+  'roccia-newflex': null,
+  'roccia-1136': null,
+  'roccia-1136-caramel': null,
+  'gloxi-cut-9105': null,
+  'eton-2055': null,
 };
 
 /** Fine closed-cell grain of ground EVA; one tile is 26 mm wide. */
@@ -41,6 +50,33 @@ function foamGrain(): THREE.DataTexture {
   return texture;
 }
 
+/** Ribbed welt: even notches across the strip, wheeled in; one is this wide, mm. Light and dark from `low` to 255. */
+const RIB_MM = 2.4;
+function ribs(low: number, colour: boolean): THREE.DataTexture {
+  const size = 64;
+  const data = new Uint8Array(size * 4);
+  for (let i = 0; i < size; i++) {
+    const v = low + (255 - low) * Math.sqrt(Math.sin((Math.PI * (i + 0.5)) / size));
+    data.set([v, v, v, 255], i * 4);
+  }
+  const texture = new THREE.DataTexture(data, size, 1);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 4;
+  texture.repeat.setScalar(1 / RIB_MM);
+  if (colour) texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+const WELT_LOOK: Record<Welt['material'], { roughness: number; specular: number; grain: number }> = {
+  leder: { roughness: 0.46, specular: 1, grain: 0.02 },
+  eva: { roughness: 0.82, specular: 0.55, grain: 0.05 },
+  gummi: { roughness: 0.62, specular: 0.8, grain: 0.01 },
+};
+
 /**
  * The pictures show the tread in grey: its light and dark is laid on the rubber's colour. (The 3D configurator
  * paints a new picture for every colour, pixel by pixel; on the graphics chip a colour costs nothing.)
@@ -52,15 +88,17 @@ const TREAD_FRAGMENT = /* glsl */ `
 
 /** EVA and rubber of the built sole. */
 export class SoleMaterials {
-  /** The midsole. */
-  readonly eva: THREE.MeshPhysicalMaterial;
-  /** Of the same EVA, for colours of their own. */
   readonly welt: THREE.MeshPhysicalMaterial;
-  readonly heel: THREE.MeshPhysicalMaterial;
   /** The outsole's cut edge. */
   readonly rubber: THREE.MeshPhysicalMaterial;
-  private readonly tread = new THREE.MeshPhysicalMaterial({ roughness: 0.72, specularIntensity: 0.7, bumpScale: 1.6 * MM });
+  private readonly tread = new THREE.MeshPhysicalMaterial({
+    roughness: 0.72,
+    specularIntensity: 0.7,
+    bumpScale: 1.6 * MM,
+  });
   private readonly grain = foamGrain();
+  private ribs: { notches: THREE.Texture; shade: THREE.Texture } | null = null;
+  private readonly layers: THREE.MeshPhysicalMaterial[] = [];
   private readonly paint = {
     /** The colour as its hex says it, not as linear light. */
     uRubber: { value: new THREE.Vector3() },
@@ -73,22 +111,60 @@ export class SoleMaterials {
 
   constructor(private readonly textures: LeatherTextures) {
     const bumpMap = this.grain;
-    this.eva = new THREE.MeshPhysicalMaterial({ roughness: 0.82, specularIntensity: 0.55, bumpMap, bumpScale: 0.05 * MM });
-    this.welt = this.eva.clone();
-    this.heel = this.eva.clone();
-    this.rubber = new THREE.MeshPhysicalMaterial({ roughness: 0.7, specularIntensity: 0.7, bumpMap, bumpScale: 0.03 * MM });
+    this.welt = this.layer();
+    this.rubber = new THREE.MeshPhysicalMaterial({
+      roughness: 0.7,
+      specularIntensity: 0.7,
+      bumpMap,
+      bumpScale: 0.03 * MM,
+    });
     this.tread.customProgramCacheKey = () => 'tread';
     this.tread.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.paint);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform vec3 uRubber;\nuniform float uGroove;\nuniform float uShine;')
+        .replace(
+          '#include <common>',
+          '#include <common>\nuniform vec3 uRubber;\nuniform float uGroove;\nuniform float uShine;'
+        )
         .replace('#include <map_fragment>', TREAD_FRAGMENT);
     };
+  }
+
+  /** One more layer of EVA, with a colour of its own. */
+  layer(): THREE.MeshPhysicalMaterial {
+    const bumpMap = this.grain;
+    const eva = new THREE.MeshPhysicalMaterial({
+      roughness: 0.82,
+      specularIntensity: 0.55,
+      bumpMap,
+      bumpScale: 0.05 * MM,
+    });
+    this.layers.push(eva);
+    return eva;
+  }
+
+  dressWelt({ color, material, style }: Welt) {
+    const { welt } = this;
+    const look = WELT_LOOK[material];
+    const ribbed = style === 'gerippt';
+    if (ribbed) this.ribs ??= { notches: ribs(42, false), shade: ribs(140, true) };
+    const map = ribbed ? this.ribs!.shade : null;
+    if (map !== welt.map) welt.needsUpdate = true;
+    welt.map = map;
+    welt.bumpMap = ribbed ? this.ribs!.notches : this.grain;
+    welt.bumpScale = (ribbed ? 0.7 : look.grain) * MM;
+    welt.roughness = look.roughness;
+    welt.specularIntensity = look.specular;
+    welt.color.set(color);
   }
 
   /** Colours the rubber; gives the underside's material once its picture is there (none: the plain rubber). */
   setOutsole({ id, color }: Outsole): Promise<THREE.Material> {
     this.rubber.color.set(color);
+    if (!id) {
+      this.id = null;
+      return Promise.resolve(this.rubber);
+    }
     // The pictures show black rubber, with nearly black grooves, and little light reaches the underside: white
     // rubber turned grey. So the lighter the rubber, the shallower the grooves and the brighter the tread; on
     // black rubber the light on the raised lugs shows it.
@@ -107,14 +183,19 @@ export class SoleMaterials {
   }
 
   private async load(id: OutsoleId): Promise<THREE.Material> {
-    const { width, height, seamless } = TREADS[id];
+    const sheet = TREADS[id];
+    const { width, height, seamless } = sheet ?? {
+      width: 1,
+      height: 1,
+      seamless: true,
+    };
     const args = [`${FOLDER}/${id}-v1.webp`, 'height', !seamless] as const;
     const picture = await this.textures.use(...args).catch(() => null);
     const release = () => this.textures.release(...args);
     if (id !== this.id) {
       // (another one was picked meanwhile)
       if (picture) release();
-      return this.underside;
+      return this.id ? this.underside : this.rubber;
     }
     if (!picture) {
       this.id = null;
@@ -123,6 +204,9 @@ export class SoleMaterials {
     // (in the engine pictures lie upside down, see LeatherTextures)
     picture.repeat.set(1 / width, -1 / height);
     picture.offset.y = 1;
+    // (the underside's places in mm, or as shares of the whole sole: see soleLoft)
+    picture.channel = sheet ? 1 : 0;
+    if (this.tread.map?.channel !== picture.channel) this.tread.needsUpdate = true;
     this.tread.map = this.tread.bumpMap = picture;
     this.release?.();
     this.release = release;
@@ -131,6 +215,8 @@ export class SoleMaterials {
 
   dispose() {
     this.release?.();
-    for (const thing of [this.eva, this.welt, this.heel, this.rubber, this.tread, this.grain]) thing.dispose();
+    this.ribs?.notches.dispose();
+    this.ribs?.shade.dispose();
+    for (const thing of [...this.layers, this.rubber, this.tread, this.grain]) thing.dispose();
   }
 }

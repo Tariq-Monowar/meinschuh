@@ -70,6 +70,11 @@ export interface Schuh3d {
   sicht: Record<string, number[]>;
 }
 
+/** Models whose file is a left shoe (as the partner's catalogue knows them, see its katalogModell.ts) */
+const LINKE_MODELLE = /^(como|cortina|kolo|lucca|merano|milano|ravenna)/i;
+/** The uploaded file's own name: its address without the folder and the upload's time in front */
+const dateiname = (url: string | null) => (url ?? '').replace(/^.*\//, '').replace(/^\d+-/, '');
+
 /** One shoe as the server sends it (see guid.txt of v3/three-d-model, get collection) */
 export interface SammlungSchuh {
   id: string;
@@ -91,7 +96,6 @@ export interface SammlungSchuh {
     outerZ: 1 | -1;
     eigen?: string[];
     sicht?: Record<string, number[]>;
-    sole?: string;
     hoehen?: [number, number, number];
     eigenLook?: Record<string, OwnFinish>;
   } | null;
@@ -211,10 +215,10 @@ export function ausSammlung(roh: SammlungSchuh): Modell {
           name: roh.name,
           url: roh.three_d_model,
           bytes: config.bytes,
-          sole: config.sole,
           meshes: config.meshes,
           toeX: config.toeX,
           outerZ: config.outerZ,
+          innerZ: LINKE_MODELLE.test(dateiname(roh.three_d_model)) ? -1 : 1,
           own: config.eigenLook,
         },
         poster,

@@ -1,5 +1,5 @@
 import { LACE_LOOK, leatherFinish, leatherLook } from '@/lib/shoe3d/leatherLooks';
-import { FIRST_OUTSOLE, type Outsole, type SoleChoice } from '@/lib/shoe3d/sole/soleData';
+import type { Outsole, SoleChoice } from '@/lib/shoe3d/sole/soleData';
 import type { PartFinish } from '@/lib/shoe3d/types';
 import { laceColor, sameLeather } from '@/lib/leder';
 import { TECHNIKER, type Entwurf } from './entwurf';
@@ -32,18 +32,28 @@ export function aussehen({ drei, varianten: [original] }: Modell, entwurf: Entwu
   return finishes;
 }
 
-/** The sole under the 3D shoe, built by the 3D configurator's sole engine: as high as delivered, in the chosen colours. */
+/** What the shoe shows before a Laufsohle is picked. */
+const ERSTE_LAUFSOHLE: Outsole = { id: 'netzprofil', color: '#1c1c1d', mm: 6 };
+
+/**
+ * The sole under the 3D shoe, built by the 3D configurator's sole engine in the chosen colours. Its heights are
+ * the delivered sole's, measured on the model itself (or as the admin panel gives them).
+ */
 export function sohleIn3d({ drei, varianten: [original] }: Modell, { boden, bild }: Pick<Entwurf, 'boden' | 'bild'>, laufsohle: Outsole | null): SoleChoice | null {
-  // (a model from the admin panel may come without measured heights: then the delivered sole shows)
-  if (!drei?.hoehen) return null;
-  const [heelMm, ballMm, toeMm] = drei.hoehen;
+  if (!drei) return null;
+  const [heelMm, ballMm, toeMm] = drei.hoehen ?? [null, null, null];
   return {
     heelMm,
     ballMm,
     toeMm,
-    evaColor: bodenHex(boden.zwischensohle),
-    weltColor: bodenHex(boden.rahmen),
-    heelColor: bodenHex(boden.absatzkeil),
-    outsole: laufsohle ?? { ...FIRST_OUTSOLE, color: bild.sohle ?? original.sohle ?? FIRST_OUTSOLE.color },
+    heelShape: 'keil',
+    frontRoll: 'ballen',
+    heelRoll: false,
+    heelInnerMm: 0,
+    heelOuterMm: 0,
+    midsole: [{ color: bodenHex(boden.zwischensohle), mm: null }],
+    heel: [{ color: bodenHex(boden.absatzkeil), mm: null }],
+    welt: { color: bodenHex(boden.rahmen), material: 'eva', style: 'glatt' },
+    outsole: laufsohle ?? { ...ERSTE_LAUFSOHLE, color: bild.sohle ?? original.sohle ?? ERSTE_LAUFSOHLE.color },
   };
 }
