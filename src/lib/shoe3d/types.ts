@@ -25,10 +25,12 @@ export interface LeatherLook {
   /** Lacquer over the leather: strength, roughness, how strongly it mirrors the studio. */
   lacquer?: { strength: number; roughness: number; mirror: number };
   /**
-   * Keeps the relief and the shine of the delivered model (its normal and metal/roughness maps), only the colour is
+   * Keeps the relief and the shine of the delivered part (its normal and metal/roughness maps), only the colour is
    * new: a zipper is one piece in the file, so its teeth stay teeth and its band stays cloth.
    */
   ownRelief?: boolean;
+  /** With `ownRelief`: as rough or shiny as the delivered part, also where the file says it with a number, not a map */
+  ownShine?: boolean;
 }
 
 /** What a part is made of. */
@@ -46,8 +48,13 @@ export interface ShoeModel {
   url: string;
   /** Size of that file, for the loading bar (a compressed answer does not tell it). */
   bytes: number;
-  /** Picture of the stitches, white on black, on the model's texture coordinates; unset: their colour cannot be changed. */
-  stitches?: string;
+  /**
+   * Pictures of the stitches, white on black, on the model's texture coordinates: one of the whole shoe, or one per
+   * part. Unset: they are only painted into the model's own picture, their colour cannot be changed.
+   */
+  stitches?: string | Record<string, string>;
+  /** Files with the thread as objects of their own: part → names of its thread's meshes (not in `meshes`). */
+  seams?: Record<string, string[]>;
   /** Mesh names of each part. */
   meshes: Record<string, string[]>;
   /** The part whose upper edge at the heel is the height of the shaft; unset: "collar". */
@@ -83,8 +90,8 @@ export interface OwnFinish {
 export interface ShoeLight {
   /** Parts with one line round them together */
   parts: readonly string[];
-  /** The stitches, too (where they have no colour of their own, see ShoeStage.setThread) */
-  seams: boolean;
+  /** Parts whose stitches are lit up, too */
+  seams: readonly string[];
 }
 
 /** The camera views to choose from on the stage. */

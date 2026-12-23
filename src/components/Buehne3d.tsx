@@ -9,7 +9,7 @@ import type { Schuh3d } from './modelle';
 
 /** A tapped part, and the parts a section is about, light up this long (ms) */
 const AUFLEUCHTEN_MS = 900;
-const NICHTS = { parts: [], seams: false };
+const NICHTS = { parts: [], seams: [] };
 
 export interface Buehne3dGriff {
   /** The shoe as it is dressed now, as a picture; null where no 3D runs */
@@ -160,7 +160,7 @@ function Buehne3d({
   useEffect(() => buehne.current?.setInsets(raender), [raender, status]);
   useEffect(() => buehne.current?.setZoomable(zoombar), [zoombar, status]);
   useEffect(() => {
-    buehne.current?.setLight(leuchtet.length ? { parts: leuchtet, seams: false } : NICHTS, waehlbar);
+    buehne.current?.setLight(leuchtet.length ? { parts: leuchtet, seams: [] } : NICHTS, waehlbar);
   }, [leuchtet, waehlbar, status]);
   useEffect(() => {
     if (!leuchtet.length) return;

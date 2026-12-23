@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { maxPolarAngle, poseOf, type CameraPose, type CameraView } from './cameraViews';
 import { FaintSole } from './faintSole';
 import { createLeatherMaterial, finishKey, type LeatherMaterial } from './leatherMaterial';
+import { installShoeShader } from './leatherShader';
 import { LeatherTextures } from './leatherTextures';
 import { loadShoe, type LoadedShoe } from './loadShoe';
 import { LIGHT_COLOR, PartHighlight } from './partHighlight';
@@ -134,7 +135,10 @@ export class ShoeStage {
   private readonly textures: LeatherTextures;
   private readonly highlight: PartHighlight;
   private readonly thread: Thread;
-  private threadColor: string | null = null;
+  /** Part → colour of its thread */
+  private threads: Readonly<Record<string, string | null>> = {};
+  /** The thread of files that have it as objects of its own, in the colour asked for */
+  private readonly yarn = new Map<string, THREE.MeshStandardMaterial>();
   private readonly abort = new AbortController();
   /** Done once no shaders are being compiled any more. */
   private compiling: Promise<unknown> = Promise.resolve();
@@ -194,7 +198,7 @@ export class ShoeStage {
   private level = 0;
   private ratio = 0;
   private pickable: boolean | ReadonlySet<string> = false;
-  private light: ShoeLight = { parts: [], seams: false };
+  private light: ShoeLight = { parts: [], seams: [] };
   private hovered: string | null = null;
   /** `moved`: pressed and moved so far that it turns the shoe, not just a click with an unsteady hand */
   private pointer: { x: number; y: number; dragging: boolean; moved: boolean; downX: number; downY: number } | null = null;
@@ -251,7 +255,7 @@ export class ShoeStage {
    */
   async load(finishes: Record<string, PartFinish | undefined> = {}): Promise<void> {
     this.wanted = finishes;
-    const download = loadShoe(this.shoe, this.thread.uniforms, this.abort.signal, (share) => this.events.onProgress?.(share));
+    const download = loadShoe(this.shoe, this.thread, this.abort.signal, (share) => this.events.onProgress?.(share));
     // (handled below; a failed download must not count as unhandled while the studio is set up)
     download.catch(() => undefined);
     await nextFrame();
@@ -362,10 +366,10 @@ export class ShoeStage {
     await Promise.all(
       Object.entries(finishes).map(async ([part, finish]) => {
         if (!finish) return;
-        const key = finishKey(finish);
+        const key = this.keyOf(part, finish);
         let material = this.finishes.get(key);
         if (!material) {
-          material = this.makeMaterial(finish);
+          material = this.makeMaterial(part, finish);
           this.finishes.set(key, material);
           material.catch(() => this.finishes.delete(key));
         }
@@ -375,15 +379,25 @@ export class ShoeStage {
     return result;
   }
 
-  private async makeMaterial(finish: PartFinish): Promise<LeatherMaterial> {
-    const made = await createLeatherMaterial(finish, this.textures, this.studio.environment, this.rest, this.thread.uniforms);
+  /** Parts share a material where leather, thread and (with `ownRelief`) the delivered relief are the same. */
+  private keyOf(part: string, finish: PartFinish) {
+    return `${finishKey(finish)}|${this.thread.key(part) || (finish.look.ownRelief ? part : '')}`;
+  }
+
+  private async makeMaterial(part: string, finish: PartFinish): Promise<LeatherMaterial> {
+    const thread = this.thread.of(part);
+    const made = await createLeatherMaterial(finish, this.textures, this.studio.environment, this.rest, thread);
     // (the delivered maps belong to the shoe: the material only borrows them, see LeatherMaterial.dispose)
-    const own = this.loaded?.ownMaterial as THREE.MeshStandardMaterial | undefined;
+    const delivered = this.loaded?.meshes.find((entry) => entry.part === part && !entry.seam)?.own;
+    const own = (delivered ?? this.loaded?.ownMaterial) as THREE.MeshStandardMaterial | undefined;
     if (finish.look.ownRelief && own?.isMeshStandardMaterial) {
       made.material.normalMap = own.normalMap;
       made.material.normalScale.copy(own.normalScale);
       made.material.metalnessMap = own.metalnessMap;
       made.material.roughnessMap = own.roughnessMap;
+      if (finish.look.ownShine) made.material.roughness = own.roughness;
+      // (a map says which of it is metal; all of it as metal would only mirror the dark)
+      if (!own.metalnessMap) made.material.metalness = Math.min(made.material.metalness, 0.15);
       made.material.needsUpdate = true;
     }
     const mesh = this.loaded?.meshes[0]?.mesh;
@@ -398,13 +412,15 @@ export class ShoeStage {
   private wear(materials: Map<string, LeatherMaterial>) {
     if (!this.loaded) return;
     this.worn.clear();
-    for (const { mesh, part, own } of this.loaded.meshes) {
+    for (const { mesh, part, own, seam } of this.loaded.meshes) {
+      // (thread has its own colour, see wearThreads)
+      if (seam) continue;
       // (the sole's look is its own business, see below)
       if (part && SOLE_PARTS.has(part) && this.shown) continue;
       const leather = part ? materials.get(part) : undefined;
       mesh.material = leather?.material ?? own;
       const finish = part ? this.wanted[part] : undefined;
-      if (part && finish) this.worn.set(part, finishKey(finish));
+      if (part && finish) this.worn.set(part, this.keyOf(part, finish));
     }
     // leathers no part wears any more are let go (their photos stay a while, see LeatherTextures)
     const inUse = new Set(this.worn.values());
@@ -419,16 +435,43 @@ export class ShoeStage {
     this.mirrors = new Set([...materials.values()].filter((m) => m.mirrors).map((m) => m.material));
   }
 
-  /** Colour of the thread; null: the stitches stay as the leathers and the delivered model show them. */
-  setThread(color: string | null) {
-    if (color === this.threadColor) return;
-    this.threadColor = color;
+  /** Colour of each part's thread; null or left out: its stitches stay as the leather and the delivered model show them. */
+  setThreads(threads: Readonly<Record<string, string | null>>) {
+    if (threads === this.threads) return;
+    this.threads = threads;
     this.sew();
   }
 
   private sew() {
-    const stitches = this.threadColor || this.light.seams ? this.thread.load() : Promise.resolve();
-    this.track('thread', stitches.then(this.invalidate)).catch(() => undefined);
+    const parts = [...Object.keys(this.threads).filter((part) => this.threads[part]), ...this.light.seams];
+    // (at once: thread that needs no picture, or has it already)
+    this.invalidate();
+    this.track('thread', this.thread.load(parts, this.invalidate)).catch(() => undefined);
+  }
+
+  /** The thread's colours in the next picture, on the stage with the ones lit up. */
+  private wearThreads(lit: boolean) {
+    const colorOf = (part: string) => (lit && this.light.seams.includes(part) ? this.lightColor : this.threads[part]);
+    this.thread.wear(colorOf);
+    for (const { mesh, part, own, seam } of this.loaded?.meshes ?? []) {
+      if (!seam || !part) continue;
+      const color = colorOf(part);
+      mesh.material = color ? this.yarnOf(part, own as THREE.MeshStandardMaterial, color) : own;
+    }
+  }
+
+  /** The delivered thread in another colour: its relief stays, its picture (the old colour) goes. */
+  private yarnOf(part: string, own: THREE.MeshStandardMaterial, color: string) {
+    const key = `${own.uuid}|${part}`;
+    let yarn = this.yarn.get(key);
+    if (!yarn) {
+      yarn = own.clone();
+      yarn.map = null;
+      installShoeShader(yarn);
+      this.yarn.set(key, yarn);
+    }
+    yarn.color.set(color);
+    return yarn;
   }
 
   // ---------------------------------------------------------------------------
@@ -746,7 +789,7 @@ export class ShoeStage {
     if (this.shadowsDue) this.castShadows();
     this.studio.showGround(this.camera.position.y > this.floorY + 0.02);
     this.studio.follow(this.camera, this.mirrors);
-    this.thread.wear(this.threadColor ?? (this.light.seams ? this.lightColor : null));
+    this.wearThreads(true);
     this.renderer.render(this.scene, this.camera);
     this.highlight.draw(this.camera, this.pickable ? this.hovered : null);
     this.frames += 1;
@@ -806,7 +849,7 @@ export class ShoeStage {
     if (this.shadowsDue) this.castShadows();
     this.studio.showGround(true);
     this.studio.follow(camera, this.mirrors);
-    this.thread.wear(this.threadColor);
+    this.wearThreads(false);
     renderer.render(this.scene, camera);
     const canvas = Object.assign(document.createElement('canvas'), { width, height });
     const pen = canvas.getContext('2d');
@@ -1012,6 +1055,7 @@ export class ShoeStage {
     this.faint?.dispose();
     this.textures.dispose();
     this.thread.dispose();
+    for (const yarn of this.yarn.values()) yarn.dispose();
     this.highlight.dispose();
     this.studio.dispose();
     if (this.loaded) {

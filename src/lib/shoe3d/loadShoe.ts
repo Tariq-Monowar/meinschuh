@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { installShoeShader } from './leatherShader';
 import { FLOOR_Y } from './studio';
-import type { ThreadUniforms } from './thread';
+import type { Thread } from './thread';
 import type { ShoeModel } from './types';
 
 /** Every shoe is brought to this length, so light, camera and leather grain fit all models. */
@@ -17,8 +17,8 @@ export interface LoadedShoe {
   root: THREE.Group;
   /** Inside `root`: turned and lifted to stand on a sole of other heights. */
   tilt: THREE.Group;
-  /** `own`: the object's look as delivered (a file may give every object a material of its own) */
-  meshes: { mesh: THREE.Mesh; part: string | null; own: THREE.Material }[];
+  /** `own`: the object's look as delivered, a material for each part; `seam`: the object is the part's thread */
+  meshes: { mesh: THREE.Mesh; part: string | null; own: THREE.Material; seam: boolean }[];
   /** The look as delivered: the first object's (the faint sole wears it). */
   ownMaterial: THREE.Material;
   textures: THREE.Texture[];
@@ -88,7 +88,7 @@ function dropRemeshedTwins(root: THREE.Object3D, partOf: Map<string, string>) {
 
 export async function loadShoe(
   shoe: ShoeModel,
-  thread: ThreadUniforms,
+  thread: Thread,
   signal: AbortSignal,
   onProgress: (share: number) => void
 ): Promise<LoadedShoe> {
@@ -97,6 +97,14 @@ export async function loadShoe(
 
   const partOf = new Map<string, string>();
   for (const [part, names] of Object.entries(shoe.meshes)) for (const name of names) partOf.set(name, part);
+  // (a tap on the thread means the part it is sewn into)
+  const seams = new Set<string>();
+  for (const [part, names] of Object.entries(shoe.seams ?? {})) {
+    for (const name of names) {
+      partOf.set(name, part);
+      seams.add(name);
+    }
+  }
 
   const root = new THREE.Group();
   const tilt = new THREE.Group();
@@ -154,15 +162,29 @@ export async function loadShoe(
       mesh.material = own;
     }
     const material = mesh.material as THREE.MeshStandardMaterial;
-    meshes.push({ mesh, part: partOf.get(mesh.name) ?? null, own: material });
+    meshes.push({ mesh, part: partOf.get(mesh.name) ?? null, own: material, seam: seams.has(mesh.name) });
     ownMaterial ??= material;
     for (const map of [material.map, material.normalMap, material.roughnessMap, material.metalnessMap]) {
       if (map) textures.add(map);
     }
   });
   if (!ownMaterial) throw new Error('3D model: no meshes');
-  // (every delivered material gets the shade and the stitches; files of the 3D project share one)
-  for (const own of new Set(meshes.map(({ own }) => own))) installShoeShader(own, thread);
+  // Every delivered material gets the shade and the stitches. Most files share one material between all objects: a
+  // part with stitches gets a copy, for a thread of its own (the pictures stay shared).
+  const sewn = new Map<string, THREE.Material>();
+  for (const entry of meshes) {
+    const spool = entry.seam ? '' : thread.key(entry.part);
+    const key = `${entry.own.uuid}|${spool}`;
+    let own = sewn.get(key);
+    if (!own) {
+      own = spool ? entry.own.clone() : entry.own;
+      installShoeShader(own, thread.of(entry.seam ? null : entry.part));
+      sewn.set(key, own);
+    }
+    entry.own = own;
+    entry.mesh.material = own;
+  }
+  ownMaterial = meshes[0].own;
 
   return { root, tilt, meshes, ownMaterial, textures: [...textures], box: new THREE.Box3().setFromObject(root) };
 }

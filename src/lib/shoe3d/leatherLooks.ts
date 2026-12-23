@@ -109,6 +109,9 @@ export function leatherFinish(leather: { type: string; name: string; hex: string
   return { look: look.mode === 'pattern' ? { ...look, mode: 'relief' as const } : look, color: dye };
 }
 
+/** The leather a part is delivered with, in another colour: its own relief and shine stay. */
+export const ORIGINAL_DYED_LOOK: LeatherLook = { roughness: 1, metalness: 0, specular: 0.5, ownRelief: true, ownShine: true };
+
 /** Laces: smooth as the ones the model is delivered with, only in these colours. */
 export const LACE_LOOK: LeatherLook = { roughness: 0.42, metalness: 0.03, specular: 0.5 };
 /** Painted or plated metal. */
