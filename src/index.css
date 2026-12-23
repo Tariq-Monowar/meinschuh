@@ -1,0 +1,24 @@
+/* The font comes from this site: no customer's browser talks to Google */
+@import '@fontsource/roboto/latin-ext-300.css';
+@import '@fontsource/roboto/latin-300.css';
+@import '@fontsource/roboto/latin-ext-400.css';
+@import '@fontsource/roboto/latin-400.css';
+@import '@fontsource/roboto/latin-ext-500.css';
+@import '@fontsource/roboto/latin-500.css';
+@import '@fontsource/roboto/latin-ext-700.css';
+@import '@fontsource/roboto/latin-700.css';
+@import 'tailwindcss';
+
+@layer base {
+  /* (Tailwind 4 draws a border without a colour in the text colour) */
+  *,
+  ::before,
+  ::after {
+    border-color: #ebebeb;
+  }
+  body {
+    background: #fbfaf8;
+    color: #1f2421;
+    font-family: Roboto, system-ui, sans-serif;
+  }
+}

@@ -1,0 +1,286 @@
+import type { CardLeather } from '@/lib/leder';
+import type { OwnFinish, ShoeModel } from '@/lib/shoe3d/types';
+
+/**
+ * The shoes of the customer page, all from the catalogue (maßschaft_kollektion, v3/three-d-model/get-collection).
+ * A shoe with an active 3D model is designed live in 3D, with the designs the admin made for it; every other
+ * shoe of the catalogue shows its photo and a colour card.
+ */
+
+/** Colours of the sole's layers, by name (see BODENFARBEN) */
+export interface Bodenfarben {
+  rahmen: string;
+  zwischensohle: string;
+  absatzkeil: string;
+}
+
+export interface Variante {
+  id: string;
+  name: string;
+  /** Its leathers; `original`: the look the shoe is delivered with, no leather of the colour card */
+  leder: CardLeather[];
+  /** Part → place in `leder` */
+  teile: Record<string, number>;
+  /** LACE_COLORS id; null: no laces */
+  senkel: string | null;
+  boden: Bodenfarben;
+  /** Colour of the tread until the customer picks a Laufsohle; null: as delivered */
+  sohle: string | null;
+  /** Colour of the lining; null: as delivered */
+  futter?: string | null;
+  /** Picture of the design, as the admin made it from the 3D shoe */
+  bild?: string;
+}
+
+export interface Schuhteil {
+  id: string;
+  label: string;
+}
+
+export interface Modell {
+  /** The catalogue shoe's id, in the page address */
+  id: string;
+  name: string;
+  kategorie: string;
+  text: string;
+  /** „Damen“, „Herren“; both for unisex shoes */
+  geschlecht: string[];
+  /** Only for sorting: customers see no prices */
+  preis: number | null;
+  /** The catalogue photo ('' where there is none) */
+  foto: string;
+  klett: boolean;
+  teile: Schuhteil[];
+  varianten: Variante[];
+  /** null: no 3D, the photo stands for the shoe */
+  drei: Schuh3d | null;
+}
+
+export interface Schuh3d {
+  stage: ShoeModel;
+  /** Shown until the shoe is loaded: the picture of its Original design */
+  poster: string;
+  /** Colour of the delivered lining */
+  futter: string | null;
+  /** Parts whose look in „Original“ comes from the colour card, not from the model's own picture */
+  eigen: string[];
+  /** Heights of the delivered sole at heel, ball and toe, mm; null: not measured, the delivered sole shows */
+  hoehen: [number, number, number] | null;
+  /** How much of every part each camera view shows, cm² (see ansichten.ts) */
+  sicht: Record<string, number[]>;
+}
+
+/** One shoe as the server sends it (see guid.txt of v3/three-d-model, get collection) */
+export interface SammlungSchuh {
+  id: string;
+  name: string;
+  catagoary: string | null;
+  gender: string | null;
+  price: number | null;
+  description: string | null;
+  verschlussart: string | null;
+  image: string | null;
+  three_d_model: string | null;
+  three_d_model_config: {
+    bytes: number;
+    meshes: Record<string, string[]>;
+    teile: Schuhteil[];
+    klett?: boolean;
+    futter?: string | null;
+    toeX: 1 | -1;
+    outerZ: 1 | -1;
+    eigen?: string[];
+    sicht?: Record<string, number[]>;
+    sole?: string;
+    hoehen?: [number, number, number];
+    eigenLook?: Record<string, OwnFinish>;
+  } | null;
+  designs: {
+    id: string;
+    name: string;
+    /** The card's picture (its own column three_d_model_design.image); null: none yet */
+    image?: string | null;
+    original?: boolean;
+    leder: CardLeather[];
+    teile: Record<string, number>;
+    senkel?: string | null;
+    boden?: Partial<Bodenfarben>;
+    sohle?: string | null;
+    futter?: string | null;
+  }[];
+}
+
+export const BEIDE = ['Damen', 'Herren'];
+export const ORIGINAL = 'original';
+
+/** The layers of the sole, as the sole engine calls them */
+export const SOHLENTEILE: Record<string, string> = {
+  rahmen: 'foxing',
+  zwischensohle: 'midsole',
+  absatzkeil: 'heel',
+  laufsohle: 'outsole',
+};
+
+const schluessel = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/ä/g, 'ae')
+    .replace(/ö/g, 'oe')
+    .replace(/ü/g, 'ue')
+    .replace(/[^a-z0-9]/g, '');
+
+const vitello = (name: string, hex: string): CardLeather => ({ type: 'kalbleder-vitello', name, hex });
+const NERO = vitello('Nero', '#26282a');
+const TESTA = vitello('Testa di Moro', '#3a2318');
+const COGNAC: CardLeather = { type: 'nappa', name: 'Marrone', hex: '#8b5a2b' };
+const ANTRACITE: CardLeather = { type: 'nubukleder', name: 'Grigio Fumo', hex: '#4a4743' };
+const BODEN: Bodenfarben = { rahmen: 'Off-White', zwischensohle: 'Off-White', absatzkeil: 'Off-White' };
+
+/** The catalogue does not say which parts a shaft without 3D has: the usual ones for its kind */
+function teileOhne3d(kategorie: string, klett: boolean): Schuhteil[] {
+  const namen = /sandale/i.test(kategorie)
+    ? ['Vorderfuß', 'Riemen', 'Seitenteile', 'Fersenkappe']
+    : ['Vorderblatt', 'Quartier', klett ? 'Klettriemen' : 'Ösenleiste', 'Fersenkappe', 'Lasche'];
+  return namen.map((label) => ({ id: schluessel(label), label }));
+}
+
+function variantenOhne3d(teile: Schuhteil[], senkel: string | null): Variante[] {
+  const mit = (id: string, name: string, leder: CardLeather[], zweites: string[]): Variante => ({
+    id,
+    name,
+    leder,
+    teile: Object.fromEntries(teile.map((teil) => [teil.id, zweites.includes(teil.id) ? 1 : 0])),
+    senkel,
+    boden: BODEN,
+    sohle: null,
+  });
+  const riemen = teile.filter(({ id }) => id === 'klettriemen' || id === 'riemen' || id === 'oesenleiste').map(({ id }) => id);
+  return [
+    mit('schwarz', 'Schwarz', [NERO], []),
+    mit('zweifarbig', 'Zweifarbig', [NERO, ANTRACITE], [...riemen, 'fersenkappe']),
+    mit('braun', 'Braun', [TESTA, COGNAC], riemen),
+  ];
+}
+
+const geschlechter = (gender: string | null) => {
+  const nur = BEIDE.filter((wer) => gender?.toLowerCase().includes(wer.toLowerCase()));
+  return nur.length ? nur : BEIDE;
+};
+
+/** A design of the admin panel names only the sole layers it colours: the others follow the midsole */
+const bodenAus = (boden: Partial<Bodenfarben> | undefined): Bodenfarben => {
+  const mitte = boden?.zwischensohle ?? BODEN.zwischensohle;
+  return { rahmen: boden?.rahmen ?? mitte, zwischensohle: mitte, absatzkeil: boden?.absatzkeil ?? mitte };
+};
+
+export function ausSammlung(roh: SammlungSchuh): Modell {
+  const kategorie = roh.catagoary?.trim() || 'Weitere';
+  const gemeinsam = {
+    id: roh.id,
+    name: roh.name,
+    kategorie,
+    text: roh.description?.trim() ?? '',
+    geschlecht: geschlechter(roh.gender),
+    preis: Number(roh.price) || null,
+  };
+  const klettLaut = /klett|velcro/i.test(roh.verschlussart ?? '');
+  const config = roh.three_d_model_config;
+
+  if (roh.three_d_model && config && roh.designs.length) {
+    const varianten: Variante[] = roh.designs.map((design) => ({
+      id: design.id,
+      name: design.name,
+      leder: design.leder,
+      teile: design.teile,
+      senkel: design.senkel ?? null,
+      boden: bodenAus(design.boden),
+      sohle: design.sohle ?? null,
+      futter: design.futter ?? null,
+      bild: design.image ?? undefined,
+    }));
+    const poster = roh.designs[0].image ?? roh.image ?? '';
+    return {
+      ...gemeinsam,
+      foto: roh.image ?? poster,
+      klett: config.klett ?? klettLaut,
+      teile: config.teile,
+      varianten,
+      drei: {
+        stage: {
+          id: roh.id,
+          name: roh.name,
+          url: roh.three_d_model,
+          bytes: config.bytes,
+          sole: config.sole,
+          meshes: config.meshes,
+          toeX: config.toeX,
+          outerZ: config.outerZ,
+          own: config.eigenLook,
+        },
+        poster,
+        futter: config.futter ?? null,
+        eigen: config.eigen ?? [],
+        hoehen: config.hoehen ?? null,
+        sicht: config.sicht ?? {},
+      },
+    };
+  }
+
+  const sandale = /sandale/i.test(kategorie);
+  const teile = teileOhne3d(kategorie, klettLaut);
+  return {
+    ...gemeinsam,
+    foto: roh.image ?? '',
+    klett: klettLaut || sandale,
+    teile,
+    varianten: variantenOhne3d(teile, klettLaut || sandale ? null : 'schwarz'),
+    drei: null,
+  };
+}
+
+/**
+ * Catalogue photos are big (PNG of ~650 KB): the partner app's image server sends them at the size shown, as WebP
+ * (it does the same for its own catalogue, so they are ready there). Without it the original comes, see below.
+ */
+const BILDSERVER = import.meta.env.VITE_IMAGE_SERVER;
+const BREITEN = [384, 640, 828, 1080];
+export function fotoQuelle(url: string, sizes: string) {
+  if (!BILDSERVER || !url.startsWith('https://feetf1rst.s3.')) return { src: url };
+  const bei = (breite: number) => `${BILDSERVER}/_next/image?url=${encodeURIComponent(url)}&w=${breite}&q=75`;
+  return { src: bei(640), srcSet: BREITEN.map((breite) => `${bei(breite)} ${breite}w`).join(', '), sizes };
+}
+
+/** How wide the photo is on a card of the start page and on the shoe's own page */
+export const FOTO_KARTE = '(max-width: 559px) 50vw, 300px';
+export const FOTO_SEITE = '(max-width: 919px) 92vw, min(46vw, 760px)';
+
+/** The photo a card showed, by shoe: the shoe's page shows it at once (it is in the browser already) until its big one is there */
+const gezeigt = new Map<string, string>();
+export const merkeKartenbild = (id: string, url: string | undefined) => void (url && gezeigt.set(id, url));
+export const kartenbild = (id: string) => gezeigt.get(id);
+
+/** The photo of the shoe's page, fetched as the customer points at its card */
+const vorgeladen = new Set<string>();
+export function seitenfotoVorladen(url: string) {
+  if (!url || vorgeladen.has(url)) return;
+  vorgeladen.add(url);
+  const { src, srcSet, sizes } = fotoQuelle(url, FOTO_SEITE);
+  const link = Object.assign(document.createElement('link'), { rel: 'preload', as: 'image', href: src });
+  if (srcSet) {
+    link.setAttribute('imagesrcset', srcSet);
+    link.setAttribute('imagesizes', sizes);
+  }
+  document.head.append(link);
+}
+
+/** The image server is away: every photo it did not send comes as the original */
+document.addEventListener(
+  'error',
+  ({ target }) => {
+    if (!BILDSERVER || !(target instanceof HTMLImageElement) || !target.src.startsWith(BILDSERVER)) return;
+    const original = new URL(target.src).searchParams.get('url');
+    target.removeAttribute('srcset');
+    if (original) target.src = original;
+  },
+  true
+);

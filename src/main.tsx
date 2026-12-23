@@ -1,0 +1,39 @@
+import { StrictMode, lazy, Suspense, useLayoutEffect } from 'react';
+import { createRoot } from 'react-dom/client';
+import KundenRahmen from '@/components/KundenRahmen';
+import Startseite from '@/components/Startseite';
+import { useWeg } from '@/lib/router';
+import './index.css';
+
+const ladeModellseite = () => import('@/components/Modellseite');
+const ladeKonfigurator = () => import('@/components/Konfigurator');
+const Modellseite = lazy(ladeModellseite);
+const Konfigurator = lazy(ladeKonfigurator);
+
+/** `/`, `/<shoe>` and `/<shoe>/gestalten?variante=<design>` */
+function Seite() {
+  const { teile, suche, neu } = useWeg();
+  const [id, unterseite] = teile;
+
+  // (a new page starts at the top; back and forward keep the place, the browser does that)
+  useLayoutEffect(() => {
+    if (neu) window.scrollTo(0, 0);
+  }, [neu, id, unterseite]);
+
+  if (!id) return <Startseite />;
+  if (unterseite === 'gestalten') return <Konfigurator key={id} id={id} variante={suche.get('variante')} />;
+  return <Modellseite key={id} id={id} />;
+}
+
+createRoot(document.getElementById('app')!).render(
+  <StrictMode>
+    <KundenRahmen>
+      <Suspense fallback={null}>
+        <Seite />
+      </Suspense>
+    </KundenRahmen>
+  </StrictMode>
+);
+
+// The other pages, once the first one stands: the next click opens at once
+window.addEventListener('load', () => setTimeout(() => void Promise.all([ladeModellseite(), ladeKonfigurator()]), 1500));

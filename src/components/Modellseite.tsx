@@ -1,0 +1,170 @@
+import { useState } from 'react';
+import Link from '@/lib/router';
+import { motion } from 'motion/react';
+import { Check, Palette, Rotate3d } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Schimmer } from './Assistent';
+import { KNOPF, PfeilLinks, PfeilRechts } from './bausteine';
+import { usePartner } from './partner';
+import { useSeitentitel } from './seitentitel';
+import { FOTO_SEITE, fotoQuelle, kartenbild } from './modelle';
+import { useModell } from './useKollektion';
+
+const LEISE = [0.2, 0.8, 0.2, 1] as const;
+
+/** One shoe: its photo, what can be designed, its ready designs, and the way into the configurator. */
+export default function Modellseite({ id }: { id: string }) {
+  const partner = usePartner();
+  const modell = useModell(id);
+  useSeitentitel(modell?.name);
+
+  const angaben = modell && [
+    {
+      Zeichen: Rotate3d,
+      text: modell.drei ? 'Live am Schuh gestalten – jede Farbe sofort sichtbar' : 'Farben pro Teil wählen – das Foto zeigt das Original',
+    },
+    { Zeichen: Palette, text: `${modell.teile.length} Teile, jedes in deinem Wunschleder` },
+    { Zeichen: Check, text: 'Dein Techniker fertigt ihn nach Maß für deinen Fuß' },
+  ];
+
+  return (
+    <>
+      <header className="border-b border-[#efece6] px-4 py-3.5 text-center leading-[1.1]">
+        <span className="block text-[19px] font-bold tracking-[.1em] uppercase">{partner.name}</span>
+        <span className="mt-1 block text-[11px] tracking-[.16em] text-[#7a7e7a] uppercase">Configurator by FeetF1rst</span>
+      </header>
+      {modell === null ? (
+        <NichtGefunden />
+      ) : (
+        <div className="grid min-h-[calc(100vh-66px)] grid-cols-[repeat(auto-fit,minmax(min(100%,460px),1fr))] gap-3 p-3">
+          <div className="relative grid min-h-90 place-items-center overflow-hidden rounded-[32px] bg-[#f3f1ed] px-[6%] py-[9%]">
+            <Link
+              href="/"
+              className="absolute top-4 left-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-white/85 px-4 text-[15px] font-medium shadow-[0_1px_3px_rgba(0,0,0,.06),0_8px_22px_rgba(31,36,33,.08)] backdrop-blur-md transition-colors hover:bg-white"
+            >
+              <PfeilLinks />
+              Alle Modelle
+            </Link>
+            {modell?.foto ? <Seitenfoto key={modell.id} id={modell.id} foto={modell.foto} name={modell.name} /> : null}
+          </div>
+          {modell && angaben ? (
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, ease: LEISE }}
+              className="flex flex-col justify-center gap-6 px-[clamp(16px,4vw,64px)] py-[clamp(20px,4vw,56px)]"
+            >
+              <span className="self-start rounded-full bg-[#f1efea] px-3.5 py-1.5 text-[13.5px] font-medium text-[#3d423f]">
+                {modell.kategorie}
+              </span>
+              <h1 className="-mt-2 text-[clamp(36px,4vw,54px)] leading-[1.05] font-semibold tracking-[-.02em]">{modell.name}</h1>
+              {modell.text ? <p className="max-w-130 text-[18px] leading-relaxed text-[#3d423f]">{modell.text}</p> : null}
+              <ul className="flex max-w-130 flex-col gap-2.5">
+                {angaben.map(({ Zeichen, text }) => (
+                  <li key={text} className="flex items-center gap-3 text-[15.5px] text-[#3d423f]">
+                    <span className="grid size-9 flex-none place-items-center rounded-full bg-[#f3f1ed]">
+                      <Zeichen aria-hidden className="size-4.5" strokeWidth={1.8} />
+                    </span>
+                    {text}
+                  </li>
+                ))}
+              </ul>
+              {modell.drei && modell.varianten.length > 1 ? (
+                // (one tap on a ready design opens the configurator in it: the customer starts from a look they like)
+                <div className="flex max-w-[640px] flex-col gap-3">
+                  <b className="text-[17px] font-semibold">Mit einem fertigen Design starten</b>
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-2.5">
+                    {modell.varianten.map((variante, i) => (
+                      <motion.div
+                        key={variante.id}
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.35, delay: 0.15 + i * 0.05, ease: LEISE }}
+                      >
+                        <Link
+                          href={`/${modell.id}/gestalten?variante=${variante.id}`}
+                          className="group flex flex-col overflow-hidden rounded-[18px] border border-[#ebe8e2] bg-white transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-[#d6d2c9] hover:shadow-[0_10px_24px_rgba(31,36,33,.1)]"
+                        >
+                          <span className="block aspect-3/2 bg-[#f3f1ed]">
+                            <img
+                              src={variante.bild ?? modell.foto}
+                              alt=""
+                              className="size-full object-contain mix-blend-multiply transition-transform duration-300 group-hover:scale-105"
+                            />
+                          </span>
+                          <span className="truncate px-2.5 py-2 text-[13.5px] font-medium" title={variante.name}>
+                            {variante.name}
+                          </span>
+                        </Link>
+                      </motion.div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-3">
+                <Link href={`/${modell.id}/gestalten`} className={cn(KNOPF, 'min-h-14 px-8 text-[17px]')}>
+                  Jetzt gestalten
+                  <PfeilRechts />
+                </Link>
+                <span className="text-[14.5px] text-[#6b706c]">Du kannst jederzeit deinen Assistenten fragen.</span>
+              </div>
+              {/* the 3D shoe comes with the next click: its file is fetched while this page is read */}
+              {modell.drei ? <link rel="prefetch" as="fetch" crossOrigin="anonymous" href={modell.drei.stage.url} /> : null}
+            </motion.div>
+          ) : (
+            <div aria-busy className="flex flex-col justify-center gap-5 px-[clamp(16px,4vw,64px)]">
+              {['h-7 w-28', 'h-12 w-64', 'h-20 w-full max-w-130', 'h-14 w-52'].map((size) => (
+                <Schimmer key={size} className={cn('rounded-full', size)} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * The shoe's photo. Coming from the start page, the card's picture (in the browser already) shows at once; the
+ * big one lies over it as soon as it is loaded – same photo, same place, so nothing jumps.
+ */
+function Seitenfoto({ id, foto, name }: { id: string; foto: string; name: string }) {
+  const [vorschau] = useState(() => kartenbild(id));
+  const [da, setDa] = useState(false);
+  const gross = (
+    <img
+      {...fotoQuelle(foto, FOTO_SEITE)}
+      alt={name}
+      fetchPriority="high"
+      // (a picture from the cache may be loaded before React listens)
+      ref={(bild) => void (bild?.complete && bild.naturalWidth && setDa(true))}
+      onLoad={() => setDa(true)}
+      className={cn(
+        'w-full mix-blend-multiply transition-opacity duration-300',
+        vorschau && 'absolute inset-0 h-full object-contain',
+        vorschau && !da && 'opacity-0'
+      )}
+    />
+  );
+  if (!vorschau) return <span className="block w-full max-w-190">{gross}</span>;
+  return (
+    <span className="relative block w-full max-w-190">
+      <img src={vorschau} alt="" aria-hidden className={cn('w-full mix-blend-multiply', da && 'invisible')} />
+      {gross}
+    </span>
+  );
+}
+
+export function NichtGefunden() {
+  return (
+    <div className="grid flex-1 place-items-center px-5 py-24 text-center">
+      <div className="flex flex-col items-center gap-5">
+        <h1 className="text-[28px] font-semibold">Dieses Modell gibt es nicht mehr</h1>
+        <p className="text-[#5b605c]">Schau dich in der Kollektion um – oder frag deinen Assistenten.</p>
+        <Link href="/" className={KNOPF}>
+          Zur Kollektion
+        </Link>
+      </div>
+    </div>
+  );
+}

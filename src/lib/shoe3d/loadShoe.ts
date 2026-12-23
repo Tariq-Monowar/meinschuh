@@ -1,0 +1,134 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { installShoeShader } from './leatherShader';
+import { FLOOR_Y } from './studio';
+import type { ThreadUniforms } from './thread';
+import type { ShoeModel } from './types';
+
+/** Every shoe is brought to this length, so light, camera and leather grain fit all models. */
+const LENGTH = 2.2;
+/** The sole stands this little above the floor: level with it, sole and shadow would flicker. */
+const OVER_FLOOR = 0.008517;
+
+export interface LoadedShoe {
+  /** The whole shoe, placed on the stage. */
+  root: THREE.Group;
+  /** Inside `root`: turned and lifted to stand on a sole of other heights. */
+  tilt: THREE.Group;
+  /** `own`: the object's look as delivered (a file may give every object a material of its own) */
+  meshes: { mesh: THREE.Mesh; part: string | null; own: THREE.Material }[];
+  /** The look as delivered: the first object's (the faint sole wears it). */
+  ownMaterial: THREE.Material;
+  textures: THREE.Texture[];
+  /** The delivered shoe's bounds on the stage. */
+  box: THREE.Box3;
+}
+
+/**
+ * Files packed with Draco (instead of meshopt) are read as they come: they are never packed again. The decoder
+ * (public/vendor/draco, from three) is fetched only for such a file and decodes in a worker.
+ */
+let draco: DRACOLoader | null = null;
+export const dracoLoader = () => (draco ??= new DRACOLoader().setDecoderPath('/vendor/draco/').setDecoderConfig({ type: 'wasm' }));
+
+/** Downloads the model, reporting its progress (0–1). */
+async function download(
+  { url, bytes }: ShoeModel,
+  signal: AbortSignal,
+  onProgress: (share: number) => void
+): Promise<ArrayBuffer> {
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error(`3D model: ${response.status}`);
+  if (!response.body) return response.arrayBuffer();
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let loaded = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    loaded += value.length;
+    onProgress(Math.min(1, loaded / bytes));
+  }
+  const out = new Uint8Array(loaded);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.length;
+  }
+  return out.buffer;
+}
+
+export async function loadShoe(
+  shoe: ShoeModel,
+  thread: ThreadUniforms,
+  signal: AbortSignal,
+  onProgress: (share: number) => void
+): Promise<LoadedShoe> {
+  const file = await download(shoe, signal, onProgress);
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setDRACOLoader(dracoLoader()).parseAsync(file, '');
+
+  const partOf = new Map<string, string>();
+  for (const [part, names] of Object.entries(shoe.meshes)) for (const name of names) partOf.set(name, part);
+
+  const root = new THREE.Group();
+  const tilt = new THREE.Group();
+  root.add(tilt);
+  tilt.add(...gltf.scene.children);
+
+  const box = new THREE.Box3().setFromObject(root);
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const scale = LENGTH / Math.max(size.x, size.y, size.z);
+  root.scale.setScalar(scale);
+  root.position.set(-center.x * scale, FLOOR_Y + OVER_FLOOR - box.min.y * scale, -center.z * scale);
+  root.updateMatrixWorld(true);
+
+  const meshes: LoadedShoe['meshes'] = [];
+  const textures = new Set<THREE.Texture>();
+  let ownMaterial: THREE.Material | null = null;
+  root.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const { geometry } = mesh;
+    if (!geometry.hasAttribute('_ao')) {
+      // no shade in the file: evenly lit
+      const open = new Uint8Array(geometry.getAttribute('position').count).fill(255);
+      geometry.setAttribute('_ao', new THREE.BufferAttribute(open, 1, true));
+    }
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    // the object's delivered look finished as the model asks (its own copy: other objects may share the material)
+    const finish = shoe.own?.[mesh.name];
+    if (finish && (mesh.material as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+      const own = (mesh.material as THREE.MeshStandardMaterial).clone();
+      if (finish.roughness !== undefined) {
+        own.roughnessMap = null;
+        own.roughness = finish.roughness;
+      }
+      if (finish.metalness !== undefined) {
+        own.metalnessMap = null;
+        own.metalness = finish.metalness;
+      }
+      if (finish.noNormalMap) own.normalMap = null;
+      if (finish.color) {
+        own.map = null;
+        own.color.set(finish.color);
+      } else if (finish.brightness !== undefined) own.color.multiplyScalar(finish.brightness);
+      mesh.material = own;
+    }
+    const material = mesh.material as THREE.MeshStandardMaterial;
+    meshes.push({ mesh, part: partOf.get(mesh.name) ?? null, own: material });
+    ownMaterial ??= material;
+    for (const map of [material.map, material.normalMap, material.roughnessMap, material.metalnessMap]) {
+      if (map) textures.add(map);
+    }
+  });
+  if (!ownMaterial) throw new Error('3D model: no meshes');
+  // (every delivered material gets the shade and the stitches; files of the 3D project share one)
+  for (const own of new Set(meshes.map(({ own }) => own))) installShoeShader(own, thread);
+
+  return { root, tilt, meshes, ownMaterial, textures: [...textures], box: new THREE.Box3().setFromObject(root) };
+}

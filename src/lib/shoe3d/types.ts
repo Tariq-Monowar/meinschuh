@@ -1,0 +1,86 @@
+import type { TextureMode } from './leatherShader';
+
+export type Vec3 = [number, number, number];
+
+/** How a leather looks on the 3D shoe. */
+export interface LeatherLook {
+  /** Photo of the leather, grey for all but patterns. Unset: a plain colour (laces, soles). */
+  texture?: string;
+  /** Height map with a real depth (Kroko). Unset: the photo's brightness is the relief. */
+  relief?: string;
+  mode?: TextureMode;
+  repeat?: number;
+  /** The photo is not seamless: tiled mirrored, so no hard edge shows. */
+  mirrored?: boolean;
+  /** Strength of the relief (with `relief`: its depth in scene units). */
+  bump?: number;
+  roughness: number;
+  metalness?: number;
+  /** The leather's own gloss 0–1. */
+  specular?: number;
+  /** How strongly the photo's light and dark show. */
+  contrast?: number;
+  /** Velvet sheen of a napped leather: strength, spread, share of white in it. */
+  sheen?: { strength: number; roughness: number; tint: number };
+  /** Lacquer over the leather: strength, roughness, how strongly it mirrors the studio. */
+  lacquer?: { strength: number; roughness: number; mirror: number };
+}
+
+/** What a part is made of. */
+export interface PartFinish {
+  look: LeatherLook;
+  /** Leather colour, "#rrggbb". */
+  color: string;
+}
+
+/** One 3D model, as the stage needs it. */
+export interface ShoeModel {
+  id: string;
+  name: string;
+  /** Model file with the shade baked in (see docs in the model's data file). */
+  url: string;
+  /** Size of that file, for the loading bar (a compressed answer does not tell it). */
+  bytes: number;
+  /** The shoe measured for soles built to typed heights (JSON, see sole/soleData.ts); unset: only its own sole. */
+  sole?: string;
+  /** Picture of the stitches, white on black, on the model's texture coordinates; unset: their colour cannot be changed. */
+  stitches?: string;
+  /** Mesh names of each part. */
+  meshes: Record<string, string[]>;
+  /** The part whose upper edge at the heel is the height of the shaft; unset: "collar". */
+  edge?: string;
+  /** Which end of x the toe points to. */
+  toeX: 1 | -1;
+  /** Which side of z is the shoe's outer side. */
+  outerZ: 1 | -1;
+  /**
+   * The delivered look of some objects finished otherwise, by mesh name (as the 3D project's `ownLeather`): a croco
+   * delivered as a mirror gets a satin shine and no normal map, a foiled heel its colour … Unset: as delivered.
+   */
+  own?: Record<string, OwnFinish>;
+}
+
+/** How one object's delivered material is finished (see ShoeModel.own) */
+export interface OwnFinish {
+  /** Plain in this colour, in place of the delivered texture's */
+  color?: string;
+  /** Multiplies the delivered colour (1: as delivered); not with `color` */
+  brightness?: number;
+  /** In place of the delivered roughness (map) */
+  roughness?: number;
+  /** In place of the delivered metalness (map) */
+  metalness?: number;
+  /** Leaves the delivered normal map off (one that is really a colour picture shows a grey, plastic-like sheen) */
+  noNormalMap?: boolean;
+}
+
+/** What is lit up on the shoe. */
+export interface ShoeLight {
+  /** Parts with one line round them together */
+  parts: readonly string[];
+  /** The stitches, too (where they have no colour of their own, see ShoeStage.setThread) */
+  seams: boolean;
+}
+
+/** The camera views to choose from on the stage. */
+export type StageView = 'ganz' | 'ferse' | 'boden' | 'spitze';
