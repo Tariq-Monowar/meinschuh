@@ -9,8 +9,8 @@ to no CPU, the 3D runs in the customer's browser.
 | | address | API |
 |---|---|---|
 | local | http://localhost:3004 | development |
-| dev | https://development.meinschuh.feetf1rst.tech | https://development.backend.feetf1rst.tech |
-| live | https://meinschuh.feetf1rst.tech | https://backend.feetf1rst.tech |
+| dev | https://meinschuh.feetf1rst.tech | https://development.backend.feetf1rst.tech |
+| live | not set up yet | https://backend.feetf1rst.tech |
 
 ```bash
 npm ci
