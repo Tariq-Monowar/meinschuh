@@ -377,6 +377,15 @@ export class ShoeStage {
 
   private async makeMaterial(finish: PartFinish): Promise<LeatherMaterial> {
     const made = await createLeatherMaterial(finish, this.textures, this.studio.environment, this.rest, this.thread.uniforms);
+    // (the delivered maps belong to the shoe: the material only borrows them, see LeatherMaterial.dispose)
+    const own = this.loaded?.ownMaterial as THREE.MeshStandardMaterial | undefined;
+    if (finish.look.ownRelief && own?.isMeshStandardMaterial) {
+      made.material.normalMap = own.normalMap;
+      made.material.normalScale.copy(own.normalScale);
+      made.material.metalnessMap = own.metalnessMap;
+      made.material.roughnessMap = own.roughnessMap;
+      made.material.needsUpdate = true;
+    }
     const mesh = this.loaded?.meshes[0]?.mesh;
     if (mesh && !this.closed) {
       const probe = new THREE.Mesh(mesh.geometry, made.material);

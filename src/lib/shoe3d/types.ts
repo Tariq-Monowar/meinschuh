@@ -24,6 +24,11 @@ export interface LeatherLook {
   sheen?: { strength: number; roughness: number; tint: number };
   /** Lacquer over the leather: strength, roughness, how strongly it mirrors the studio. */
   lacquer?: { strength: number; roughness: number; mirror: number };
+  /**
+   * Keeps the relief and the shine of the delivered model (its normal and metal/roughness maps), only the colour is
+   * new: a zipper is one piece in the file, so its teeth stay teeth and its band stays cloth.
+   */
+  ownRelief?: boolean;
 }
 
 /** What a part is made of. */

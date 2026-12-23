@@ -21,8 +21,9 @@ interface ViewSpec {
 const VIEWS: Record<CameraView, ViewSpec> = {
   ganz: { turn: 16, lift: 9, from: 0, to: 1, fill: 0.94 },
   ferse: { turn: -24, lift: 10, from: -0.14, to: 0.52, fill: 0.92 },
-  // (heights are chosen in this view: the camera stands so that it need not move while they change)
-  boden: { turn: 4, lift: -3, from: 0, to: 1, fill: 0.92, below: 0.26 },
+  // (straight from the side, or a sole flat on the floor looks slanted; heights are chosen in this view: the camera
+  // stands so that it need not move while they change)
+  boden: { turn: 0, lift: 0, from: 0, to: 1, fill: 0.92, below: 0.26 },
   spitze: { turn: 52, lift: 14, from: 0.46, to: 1, fill: 0.86 },
   sohle: { turn: 12, lift: -52, from: 0, to: 1, fill: 0.92 },
   innen: { turn: -38, lift: 52, from: 0, to: 0.48, fill: 1.42 },
@@ -30,7 +31,7 @@ const VIEWS: Record<CameraView, ViewSpec> = {
   schnuerung: { turn: 48, lift: 30, from: 0.12, to: 0.88, fill: 1.1 },
   seite: { turn: 4, lift: 8, from: 0, to: 0.72, fill: 0.98 },
   innenseite: { turn: 170, lift: 9, from: 0, to: 0.8, fill: 0.96 },
-  absatz: { turn: -86, lift: 3, from: -0.02, to: 0.3, fill: 0.95 },
+  absatz: { turn: -90, lift: 3, from: -0.02, to: 0.3, fill: 0.95 },
   hinten: { turn: -52, lift: 9, from: -0.04, to: 0.4, fill: 1.02 },
 };
 

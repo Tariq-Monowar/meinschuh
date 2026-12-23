@@ -113,5 +113,9 @@ export function leatherFinish(leather: { type: string; name: string; hex: string
 export const LACE_LOOK: LeatherLook = { roughness: 0.42, metalness: 0.03, specular: 0.5 };
 /** Painted or plated metal. */
 export const EYELET_LOOK: LeatherLook = { roughness: 0.34, metalness: 0.55 };
+/** A zipper's textile band, its teeth and shine as delivered. */
+export const ZIPPER_BAND_LOOK: LeatherLook = { roughness: 0.7, metalness: 0.05, specular: 0.4, ownRelief: true };
+/** A zipper seen by its plated metal teeth. */
+export const ZIPPER_METAL_LOOK: LeatherLook = { roughness: 0.32, metalness: 0.75, ownRelief: true };
 /** EVA and rubber of the delivered sole. */
 export const SOLE_LOOK: LeatherLook = { roughness: 0.74, metalness: 0.02 };

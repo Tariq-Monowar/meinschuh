@@ -11,13 +11,24 @@ export const HEEL_BREAST = 0.3;
 const STEG_HEEL = 1 / 3;
 /** Where the sole leaves the floor. */
 const ROLL_POINTS: Record<FrontRoll, number> = {
-  keine: 0.86,
+  keine: 0.76,
   mittelfuss: 0.57,
   ballen: BALL_POINT,
 };
-const ROLL_CURVE = 1.6;
-/** With the roll-off point behind the ball, the ball hangs at least this far over the floor, mm. */
-const BALL_CLEAR = 1.5;
+/** Share of the toe over which the flat sole turns into its rise; from there on it rises straight. */
+const TOE_BEND = 0.35;
+/** Rolling off behind the ball, the sole goes up to the tip in one arc of this power, the ball clear of the floor. */
+const ARC = 1.4;
+/** The midsole over the straight incline is nowhere thinner than this share of the ball. */
+const THINNEST = 0.6;
+/** This share of the length lies flat on the floor in front of the incline, up to the roll-off point. */
+const FLAT = 0.12;
+/** Where the midsole would get too thin the incline meets the floor further back, but no further than this. */
+const FOOT_MIN = 0.42;
+/** Two straight pieces meet in a bend this soft, mm. */
+const BEND_MM = 1.2;
+/** Absatzrolle: the share of the length the back edge is rounded up over. */
+const HEEL_ROLL = 0.12;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 export const smooth = (a: number, b: number, x: number) => {
@@ -35,93 +46,91 @@ export interface SideProfile {
   bottom(s: number): number;
   /** The line heel and ball stand on (without the outsole). */
   floor(s: number): number;
-  /** Where the forefoot touches the floor. */
+  /** Where the sole leaves the floor towards the toe. */
   contact: number;
   /** Where the heel part ends towards the toe. */
   heelEnd: number;
 }
 
-/** A smooth curve through all its points that never swings past them (x rising). */
-function through(points: [number, number][]) {
-  const n = points.length;
-  const slopes = points.slice(1).map(([x, y], i) => (y - points[i][1]) / (x - points[i][0]));
-  const m = points.map((_, i) => {
-    if (i === 0) return 0;
-    if (i === n - 1) return slopes[n - 2];
-    const [p, q] = [slopes[i - 1], slopes[i]];
-    return p * q <= 0 ? 0 : (2 * p * q) / (p + q);
-  });
-  return (x: number) => {
-    if (x <= points[0][0]) return points[0][1];
-    let i = 0;
-    while (i < n - 2 && x > points[i + 1][0]) i++;
-    const [[x0, y0], [x1, y1]] = [points[i], points[i + 1]];
-    const h = x1 - x0;
-    const t = Math.min(1, (x - x0) / h);
-    const [t2, t3] = [t * t, t * t * t];
-    return (
-      (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * h * m[i] + (3 * t2 - 2 * t3) * y1 + (t3 - t2) * h * m[i + 1]
-    );
-  };
-}
+/** The larger of two heights, their corner rounded over `soft` mm. */
+const over = (a: number, b: number, soft: number) => {
+  const h = soft > 0 ? Math.max(0, soft - Math.abs(a - b)) / soft : 0;
+  return Math.max(a, b) + (h * h * soft) / 4;
+};
+/** 0 … 1 over a piece that starts flat and, bent by `TOE_BEND`, rises straight. */
+const rise = (u: number) => (u < TOE_BEND ? (u * u) / (2 * TOE_BEND) : u - TOE_BEND / 2) / (1 - TOE_BEND / 2);
 
 /**
  * Side profile of one shoe. `top` is the underside of the welt along the sole: the last's own curve, which the
- * build-up follows and never changes. The shoe stands on two points: the heel point, and the ball (or the
- * roll-off point, when that lies behind the ball). So heel and ball have exactly the typed heights.
+ * build-up follows and never changes. The sole's underside is ground straight, as a shoemaker does: a straight
+ * incline from the heel, flat on the floor under the ball, then a clean rise to the tip. (As thick as the ball all
+ * along, it repeated every curve of the last and touched the floor in one point only.) Heel, ball and toe have
+ * exactly the typed heights.
  */
 export function sideProfile(
   { heel: H, ball: B, toe: T }: Heights,
   { heelShape, frontRoll, heelRollMm }: { heelShape: HeelShape; frontRoll: FrontRoll; heelRollMm: number },
   top: (s: number) => number
 ): SideProfile {
-  const r = ROLL_POINTS[frontRoll];
-  const contact = Math.min(r, BALL_POINT);
+  const contact = ROLL_POINTS[frontRoll];
   const heelY = top(HEEL_POINT) - H;
-
-  // Midsole: as thick as the ball all along, ground thinner from the roll-off point to the tip. Rolling off
-  // behind the ball, the sole is thicker at the roll-off point: the shoe rolls over it while the ball, exactly
-  // as thick as typed, hangs clear of the floor.
-  let atContact = B;
-  let thick: (s: number) => number;
-  if (contact < BALL_POINT - 0.005) {
-    const ballY = top(BALL_POINT) - B - BALL_CLEAR;
-    const underY = heelY + ((ballY - heelY) * (contact - HEEL_POINT)) / (BALL_POINT - HEEL_POINT);
-    atContact = Math.max(B, top(contact) - underY);
-    thick = through([
-      [contact - 0.22, B],
-      [contact, atContact],
-      [BALL_POINT, B],
-      [1, T],
-    ]);
-  } else {
-    thick = (s) => (s > r ? B + (T - B) * Math.pow((s - r) / (1 - r), ROLL_CURVE) : B);
+  let slope = 0;
+  const floor = (s: number) => heelY + slope * (s - HEEL_POINT);
+  /** Room between the welt and the floor. */
+  const room = (s: number) => top(s) - floor(s);
+  let tip = 0;
+  let clear = 0;
+  // (how far the ball hangs over the floor depends on how far the tip does, and that on how the shoe leans)
+  for (let i = 0; i < 12; i++) {
+    slope = (top(BALL_POINT) - B - clear - heelY) / (BALL_POINT - HEEL_POINT);
+    tip = Math.max(0, room(1) - T);
+    if (contact >= BALL_POINT) break;
+    clear = tip * Math.pow((BALL_POINT - contact) / (1 - contact), ARC);
   }
 
-  const slope = (top(contact) - atContact - heelY) / (contact - HEEL_POINT);
-  const floor = (s: number) => heelY + slope * (s - HEEL_POINT);
-  // nothing reaches below the floor: what would is ground away
-  const midRaw = (s: number) => Math.min(top(s) - Math.min(1, thick(s)), Math.max(top(s) - thick(s), floor(s)));
+  // From here on everything in mm over the floor. The incline: what the heel is higher than the ball, straight
+  // down to where it meets the floor.
+  const wedge = Math.max(0, H - B);
+  const incline = (foot: number, s: number) => (wedge * (foot - s)) / (foot - HEEL_POINT);
+  const last = Math.min(contact, BALL_POINT);
+  let foot = last - FLAT;
+  const fits = (f: number) => {
+    for (let s = HEEL_POINT; s < last; s += 0.02) if (room(s) - Math.max(0, incline(f, s)) < THINNEST * B) return false;
+    return true;
+  };
+  while (foot > FOOT_MIN && !fits(foot)) foot -= 0.01;
 
-  const heelEnd = heelShape === 'block' ? HEEL_BREAST : contact;
-  const bottom = (s: number) => {
-    const m = midRaw(s);
+  // under the heel's seat the last runs flatter: there the incline goes on straight, but no nearer to the welt
+  const back = clamp(incline(foot, 0), 0, Math.max(wedge, room(0) - THINNEST * B));
+  const slant = (s: number) => (s < HEEL_POINT ? back + ((wedge - back) * s) / HEEL_POINT : incline(foot, s));
+
+  const toe = (s: number) => {
+    const u = clamp((s - contact) / (1 - contact), 0, 1);
+    return tip * (contact < BALL_POINT ? Math.pow(u, ARC) : rise(u));
+  };
+  const under = (s: number) => {
+    const y = s < last ? over(slant(s), 0, Math.min(BEND_MM, wedge)) : toe(s);
+    // (the EVA stays whole where the last comes down further than the incline)
+    return clamp(y, 0, Math.max(0, room(s) - Math.min(1, B)));
+  };
+
+  const heelEnd = heelShape === 'block' ? HEEL_BREAST : last;
+  const stands = (s: number) => {
+    const m = under(s);
     if (s > heelEnd) return m;
-    let y = Math.min(m, floor(s));
+    let y = 0;
     if (heelShape === 'steg') {
       // the wedge stands on the heel and the ball, hollowed in an arch under the middle of the foot
-      const arch =
-        smooth(STEG_HEEL, STEG_HEEL + 0.06, s) *
-        (1 - smooth(STEG_HEEL + 0.08, Math.max(STEG_HEEL + 0.17, contact - 0.04), s));
-      y += (m - y) * 0.66 * arch;
+      const arch = smooth(STEG_HEEL, STEG_HEEL + 0.06, s) * (1 - smooth(STEG_HEEL + 0.08, Math.max(STEG_HEEL + 0.17, foot), s));
+      y = m * 0.8 * arch;
     }
-    if (heelRollMm > 0 && s < HEEL_POINT) {
-      const up = heelRollMm * Math.pow((HEEL_POINT - s) / HEEL_POINT, 2);
-      y = Math.min(y + up, top(s) - Math.min(2, H / 2));
+    if (heelRollMm > 0 && s < HEEL_ROLL) {
+      y = Math.min(y + heelRollMm * Math.pow((HEEL_ROLL - s) / HEEL_ROLL, 2), room(s) - Math.min(2, H / 2));
     }
     return y;
   };
-  const mid = (s: number) => Math.max(midRaw(s), bottom(s));
+  const bottom = (s: number) => floor(s) + stands(s);
+  const mid = (s: number) => floor(s) + Math.max(under(s), stands(s));
 
   return { top, mid, bottom, floor, contact, heelEnd };
 }
