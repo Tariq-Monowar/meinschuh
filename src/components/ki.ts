@@ -516,6 +516,13 @@ const NICHT_GESETZT: Record<KiSprache, string> = {
   tr: 'Bunu ayakkabıya uygulayamadım. Biraz farklı söyler misin – ya da adımlardan kendin seç.',
 };
 
+const SCHON_SO: Record<KiSprache, string> = {
+  de: 'Das ist schon so am Schuh – schau ihn dir an.',
+  en: 'Your shoe has that already – have a look.',
+  bn: 'জুতায় এটা আগে থেকেই আছে – একবার দেখে নাও।',
+  tr: 'Ayakkabında bu zaten var – bir bak.',
+};
+
 /**
  * The words the customer reads: never a change that was not made. Nothing changed although a change was asked →
  * what the AI says is not possible, else an honest sentence; a change made, and a part of the wish not possible →
@@ -525,6 +532,8 @@ export function ehrlicherText(antwort: KiAntwort, wunsch: string, zeilen: string
   const sprache = (['de', 'en', 'bn', 'tr'] as const).find((code) => code === antwort.sprache) ?? spracheVon(wunsch);
   const gemacht = zeilen.length > 0;
   const fehlt = antwort.fehlt?.trim();
+  // (the AI named the parts, and they wear that already: no failure, the shoe is as wished)
+  if (!gemacht && !anderes && !fehlt && antwort.teile.length) return SCHON_SO[sprache];
   if (!gemacht && !anderes && (antwort.aendert || fehlt)) return fehlt || NICHT_GESETZT[sprache];
   // (a sentence that names laces, sole, lining or stitches when no line says that changed is not shown)
   const behauptet = BEHAUPTUNGEN.filter(({ zeile }) => !zeilen.some((eintrag) => eintrag.startsWith(zeile)));
