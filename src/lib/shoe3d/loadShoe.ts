@@ -61,6 +61,31 @@ async function download(
   return out.buffer;
 }
 
+/**
+ * A remesh left in the file next to its original („Mesh_0003“ and „Mesh_0003_Remeshed“ on the same spot): both
+ * surfaces fight for the same pixels and the shoe shows a grainy crack. The file stays as the 3D designer made it;
+ * only one of the two is shown – the one the model's parts name, else the original.
+ */
+function dropRemeshedTwins(root: THREE.Object3D, partOf: Map<string, string>) {
+  const byName = new Map<string, THREE.Mesh>();
+  root.traverse((object) => {
+    if ((object as THREE.Mesh).isMesh) byName.set(object.name, object as THREE.Mesh);
+  });
+  for (const [name, remeshed] of byName) {
+    const base = name.match(/^(.+?)[_ .-]?remeshed(?:[_ .]?\d+)?$/i)?.[1];
+    const original = base ? byName.get(base) : undefined;
+    if (!original) continue;
+    const a = new THREE.Box3().setFromObject(original);
+    const b = new THREE.Box3().setFromObject(remeshed);
+    // (the same spot: corners within 2 % of its size)
+    const tolerance = a.getSize(new THREE.Vector3()).length() * 0.02;
+    if (a.min.distanceTo(b.min) > tolerance || a.max.distanceTo(b.max) > tolerance) continue;
+    const drop = partOf.has(name) && !partOf.has(original.name) ? original : remeshed;
+    drop.removeFromParent();
+    drop.geometry.dispose();
+  }
+}
+
 export async function loadShoe(
   shoe: ShoeModel,
   thread: ThreadUniforms,
@@ -85,6 +110,7 @@ export async function loadShoe(
   root.scale.setScalar(scale);
   root.position.set(-center.x * scale, FLOOR_Y + OVER_FLOOR - box.min.y * scale, -center.z * scale);
   root.updateMatrixWorld(true);
+  dropRemeshedTwins(root, partOf);
 
   const meshes: LoadedShoe['meshes'] = [];
   const textures = new Set<THREE.Texture>();
