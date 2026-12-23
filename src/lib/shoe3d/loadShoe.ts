@@ -86,6 +86,68 @@ function dropRemeshedTwins(root: THREE.Object3D, partOf: Map<string, string>) {
   }
 }
 
+/** A copy lies on a part when every point of it is this near to the part's points (share of the shoe's length). */
+const ON_PART = 0.003;
+
+/**
+ * A leftover copy of a piece of a part, lying flat on it (Bergamo: „Mesh_0003“ on the Vorderblatt, from a remesh):
+ * it belongs to no part, so it keeps the delivered look while the part wears the leather picked, and both surfaces
+ * fight for the same pixels – a grainy crack, with the line of the picked part drawn round it. Such an object is
+ * not shown; the part lies whole under it. Only one in the material of the part it lies on: a logo has its own.
+ */
+function dropCopiesOnParts(root: THREE.Object3D, partOf: Map<string, string>) {
+  const meshes: THREE.Mesh[] = [];
+  root.traverse((object) => {
+    if ((object as THREE.Mesh).isMesh) meshes.push(object as THREE.Mesh);
+  });
+  const reach = LENGTH * ON_PART;
+  const pointsOf = (mesh: THREE.Mesh) => {
+    const position = mesh.geometry.getAttribute('position');
+    const points: THREE.Vector3[] = [];
+    for (let i = 0; i < position.count; i++) points.push(new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld));
+    return points;
+  };
+  const materialOf = (mesh: THREE.Mesh) => [mesh.material].flat()[0]?.name ?? '';
+  const cell = (p: THREE.Vector3) => `${Math.floor(p.x / reach)},${Math.floor(p.y / reach)},${Math.floor(p.z / reach)}`;
+  const grids = new Map<THREE.Mesh, Map<string, THREE.Vector3[]>>();
+  const gridOf = (mesh: THREE.Mesh) => {
+    let grid = grids.get(mesh);
+    if (!grid) {
+      grid = new Map();
+      for (const p of pointsOf(mesh)) {
+        const key = cell(p);
+        const list = grid.get(key);
+        if (list) list.push(p);
+        else grid.set(key, [p]);
+      }
+      grids.set(mesh, grid);
+    }
+    return grid;
+  };
+  const near = (grid: Map<string, THREE.Vector3[]>, p: THREE.Vector3) => {
+    const [x, y, z] = [p.x, p.y, p.z].map((v) => Math.floor(v / reach));
+    for (let i = x - 1; i <= x + 1; i++)
+      for (let j = y - 1; j <= y + 1; j++)
+        for (let k = z - 1; k <= z + 1; k++) if (grid.get(`${i},${j},${k}`)?.some((q) => q.distanceTo(p) <= reach)) return true;
+    return false;
+  };
+
+  const parts = meshes.filter((mesh) => partOf.has(mesh.name));
+  for (const loose of meshes) {
+    if (partOf.has(loose.name)) continue;
+    const box = new THREE.Box3().setFromObject(loose);
+    const under = parts.find(
+      (part) =>
+        materialOf(part) === materialOf(loose) && new THREE.Box3().setFromObject(part).expandByScalar(reach).containsBox(box)
+    );
+    if (!under) continue;
+    const grid = gridOf(under);
+    if (!pointsOf(loose).every((p) => near(grid, p))) continue;
+    loose.removeFromParent();
+    loose.geometry.dispose();
+  }
+}
+
 export async function loadShoe(
   shoe: ShoeModel,
   thread: Thread,
@@ -127,6 +189,7 @@ export async function loadShoe(
   root.position.set(-center.x * scale, FLOOR_Y + OVER_FLOOR - box.min.y * scale, -center.z * scale);
   root.updateMatrixWorld(true);
   dropRemeshedTwins(root, partOf);
+  dropCopiesOnParts(root, partOf);
 
   const meshes: LoadedShoe['meshes'] = [];
   const textures = new Set<THREE.Texture>();
