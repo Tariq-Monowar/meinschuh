@@ -31,7 +31,8 @@ async function api(pfad: string, { params = {}, body, methode, timeout, signal }
   });
   const data = await antwort.json().catch(() => null);
   if (!antwort.ok) {
-    if (antwort.status === 401) kundenZugangAus();
+    if (antwort.status === 401) kundenZugangAus('ACCESS_EXPIRED');
+    if (data?.code === 'PAGE_LOCKED') kundenZugangAus('PAGE_LOCKED');
     throw new ApiFehler({ status: antwort.status, data });
   }
   return data;

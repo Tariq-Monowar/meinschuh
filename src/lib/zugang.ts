@@ -27,6 +27,7 @@ export type ZugangFehler =
   | 'LINK_EXPIRED'
   | 'ACCESS_EXPIRED'
   | 'LINK_INVALID'
+  | 'PAGE_LOCKED'
   | 'TOO_MANY'
   | 'OFFLINE'
   | 'KEIN_ZUGANG';
@@ -78,7 +79,7 @@ function geraet(): string {
 /**
  * The link without ?zugang in the address bar: copying the address never passes the access on. Called by the mounted
  * page once the link is settled (before that the router would write the old address back). A link that could not be
- * asked for yet (OFFLINE, TOO_MANY) stays for the next try.
+ * taken yet (OFFLINE, TOO_MANY, PAGE_LOCKED) stays for the next try.
  */
 export function linkAusAdresse() {
   if (!zugangImLink() || !laeuft) return;
@@ -106,6 +107,11 @@ async function linkOeffnen(token: string, gespeichert: KundenSitzung | null): Pr
     throw 'OFFLINE' satisfies ZugangFehler;
   }
   const inhalt = await antwort.json().catch(() => null);
+  // (the page is closed for this shop: the link is not used up and works again once it is open)
+  if (inhalt?.code === 'PAGE_LOCKED') {
+    laeuft = null;
+    throw 'PAGE_LOCKED' satisfies ZugangFehler;
+  }
   // (too many tries, or the server is down for a moment: the link stays in the address for the next try)
   if (antwort.status === 429 || antwort.status >= 500) {
     laeuft = null;
@@ -148,8 +154,8 @@ export function kundenZugang(): Promise<KundenSitzung> {
   return laeuft;
 }
 
-/** The server no longer takes the customer login (its days are over): the page shows why */
-export function kundenZugangAus() {
-  laeuft = abgelehnt('ACCESS_EXPIRED');
-  window.dispatchEvent(new Event('kunden-zugang-aus'));
+/** The server no longer takes the customer login (its days are over, or the page is closed): the page shows why */
+export function kundenZugangAus(grund: 'ACCESS_EXPIRED' | 'PAGE_LOCKED') {
+  laeuft = abgelehnt(grund);
+  window.dispatchEvent(new CustomEvent<ZugangFehler>('kunden-zugang-aus', { detail: grund }));
 }

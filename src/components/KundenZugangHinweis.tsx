@@ -19,6 +19,10 @@ const TEXTE: Record<ZugangFehler, { titel: string; text: string }> = {
     titel: 'Dieser Link stimmt nicht',
     text: 'Bitte öffne den Link genau so, wie du ihn von deinem Fachgeschäft bekommen hast.',
   },
+  PAGE_LOCKED: {
+    titel: 'Diese Seite ist gerade nicht verfügbar',
+    text: 'Bitte wende dich direkt an dein Fachgeschäft. Dort hilft man dir gern weiter.',
+  },
   KEIN_ZUGANG: {
     titel: 'Hier geht es mit deinem Link weiter',
     text: 'Bitte öffne den Link, den du von deinem Fachgeschäft bekommen hast, oder scanne den QR-Code im Geschäft.',
@@ -49,7 +53,7 @@ export default function KundenZugangHinweis() {
         (grund: ZugangFehler) => aktiv && setFehler(TEXTE[grund] ? grund : 'LINK_INVALID')
       )
       .finally(linkAusAdresse);
-    const aus = () => setFehler('ACCESS_EXPIRED');
+    const aus = (event: Event) => setFehler((event as CustomEvent<ZugangFehler>).detail);
     window.addEventListener('kunden-zugang-aus', aus);
     return () => {
       aktiv = false;
