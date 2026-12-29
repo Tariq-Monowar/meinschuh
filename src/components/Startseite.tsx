@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import Link from '@/lib/router';
 import { motion } from 'motion/react';
-import { ArrowRight, ChevronDown, Footprints, Palette, Ruler } from 'lucide-react';
+import { ArrowRight, ChevronDown, Footprints, Palette, Ruler, Search, X } from 'lucide-react';
 import { useColorCard } from '@/lib/farbkarte';
 import { cn } from '@/lib/utils';
 import { Schimmer } from './Assistent';
@@ -13,6 +13,7 @@ import { usePartner } from './partner';
 import { useSeitentitel } from './seitentitel';
 import MeineEntwuerfe from './MeineEntwuerfe';
 import { gleichGross, HOECHSTER, useSchuhlagen } from './schuhlage';
+import { useSuche } from './suche';
 import { useKollektion } from './useKollektion';
 
 type Kollektion = ReturnType<typeof useKollektion>;
@@ -35,9 +36,11 @@ interface Filter {
   kategorie: string;
   nur3d: boolean;
   sortierung: Sortierung;
+  /** What is typed in the search field */
+  suche: string;
 }
 /** Kept while the page is open: coming back from a shoe shows the same list */
-let zuletzt: Filter = { wer: null, kategorie: 'Alle', nur3d: true, sortierung: 'beliebt' };
+let zuletzt: Filter = { wer: null, kategorie: 'Alle', nur3d: true, sortierung: 'beliebt', suche: '' };
 /** Where the page stood when a shoe was opened; coming back lands there again, not at the top */
 let zurueckBei: number | null = null;
 
@@ -353,17 +356,23 @@ function Kollektion({
   filter: Filter;
   aendern: (teil: Partial<Filter>) => void;
 }) {
-  const { wer, kategorie, nur3d, sortierung } = filter;
+  const { wer, kategorie, nur3d, sortierung, suche } = filter;
   /** The large filter; once it has gone up behind the header, a slim one stays in its place */
   const gross = useRef<HTMLDivElement>(null);
   const liste = useRef<HTMLDivElement>(null);
   const schmal = useVorbei(gross, liste);
 
+  const { treffer, sucht } = useSuche(suche, modelle);
+  const feld = useRef<HTMLInputElement>(null);
+  /** What the search leaves, best first; without one the whole collection */
+  const gesucht = useMemo(() => {
+    if (!treffer) return modelle;
+    const nach = new Map(modelle.map((modell) => [modell.id, modell]));
+    return [...treffer.keys()].flatMap((id) => nach.get(id) ?? []);
+  }, [modelle, treffer]);
+  const vonWem = useMemo(() => gesucht.filter((modell) => !wer || modell.geschlecht.includes(wer)), [gesucht, wer]);
   /** What the other filters leave, of every category: the numbers beside the categories say what a click shows */
-  const passend = useMemo(
-    () => modelle.filter((modell) => (!wer || modell.geschlecht.includes(wer)) && (!nur3d || modell.drei)),
-    [modelle, wer, nur3d]
-  );
+  const passend = useMemo(() => vonWem.filter((modell) => !nur3d || modell.drei), [vonWem, nur3d]);
   const kategorien = useMemo(() => {
     const namen = [...new Set([...KATEGORIEN, ...modelle.map((modell) => modell.kategorie)])];
     const alle = namen.map((name) => ({ name, anzahl: passend.filter((modell) => modell.kategorie === name).length }));
@@ -372,19 +381,25 @@ function Kollektion({
   }, [modelle, passend, kategorie]);
 
   /** Category by category; inside in the chosen order („Beliebtheit“: the collection's own) */
-  const gruppen = useMemo(
-    () =>
-      kategorien
+  const gruppen = useMemo(() => {
+    // (searched: one list, the best first, not cut up by kind)
+    if (treffer) {
+      const schuhe = passend.filter((modell) => kategorie === 'Alle' || modell.kategorie === kategorie);
+      if (sortierung === 'name') schuhe.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+      return schuhe.length ? [{ name: 'Gefunden', schuhe }] : [];
+    }
+    return kategorien
         .filter(({ name, anzahl }) => name !== 'Alle' && anzahl && (kategorie === 'Alle' || kategorie === name))
         .map(({ name }) => {
           const schuhe = passend.filter((modell) => modell.kategorie === name);
           if (sortierung === 'name') schuhe.sort((a, b) => a.name.localeCompare(b.name, 'de'));
           return { name, schuhe };
-        }),
-    [kategorien, passend, kategorie, sortierung]
-  );
+        });
+  }, [kategorien, passend, kategorie, sortierung, treffer]);
   const anzahl = gruppen.reduce((summe, { schuhe }) => summe + schuhe.length, 0);
   const looks = useMemo(() => zweiteLooks(modelle), [modelle]);
+  /** Found, but without a 3D view: they are named, never silently left out */
+  const ohne3d = treffer && nur3d ? vonWem.filter((modell) => !modell.drei && (kategorie === 'Alle' || modell.kategorie === kategorie)).length : 0;
   const arten = kategorien.map(({ name, anzahl }) => ({ wert: name, text: name === 'Alle' ? 'Alle Modelle' : name, anzahl }));
 
   /** Another category from far down the list: its first shoes, not somewhere in its middle */
@@ -396,7 +411,10 @@ function Kollektion({
   return (
     <section id="kollektion" className="scroll-mt-14 pt-8 pb-16 min-[860px]:pt-10">
       <div ref={gross} className={SPALTE}>
-        <h2 className="text-[clamp(28px,3.4vw,42px)] leading-[1.1] font-bold tracking-[-.025em]">Unsere Kollektion</h2>
+        <div className="flex flex-wrap items-center justify-between gap-x-10 gap-y-4">
+          <h2 className="text-[clamp(28px,3.4vw,42px)] leading-[1.1] font-bold tracking-[-.025em]">Unsere Kollektion</h2>
+          <Suchfeld feld={feld} wert={suche} sucht={sucht} onWert={(neu) => aendern({ suche: neu })} />
+        </div>
         {/* first for whom, on a line of its own … */}
         <div className="mt-5 flex items-end justify-between gap-6 border-b border-[#dcd8d0] min-[860px]:mt-7">
           <div role="group" aria-label="Für wen" className="flex max-[859px]:flex-1 min-[860px]:gap-10">
@@ -418,14 +436,18 @@ function Kollektion({
               );
             })}
           </div>
-          <Sortieren filter={filter} aendern={aendern} className="mb-2 max-[859px]:hidden" />
+          {/* (here and not beside the kinds: those get more or fewer, the switch must never move) */}
+          <div className="mb-2 flex flex-none items-center gap-7 max-[859px]:hidden">
+            <Nur3d an={nur3d} onWechsel={(an) => aendern({ nur3d: an })} />
+            <Sortieren filter={filter} aendern={aendern} />
+          </div>
         </div>
         {/* … then which kind, quieter below it */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 min-[860px]:mt-5">
+        <div className="mt-3 min-[860px]:mt-4">
           <div
             role="group"
             aria-label="Kategorie"
-            className="flex min-w-0 gap-6 overflow-x-auto [scrollbar-width:none] max-[859px]:-mx-4 max-[859px]:w-[calc(100%+2rem)] max-[859px]:px-4 min-[860px]:gap-8 [&::-webkit-scrollbar]:hidden"
+            className="flex min-h-11 gap-6 overflow-x-auto [scrollbar-width:none] max-[859px]:-mx-4 max-[859px]:px-4 min-[860px]:gap-8 [&::-webkit-scrollbar]:hidden"
           >
             {arten.map(({ wert, text, anzahl: davon }) => {
               const on = wert === kategorie;
@@ -446,15 +468,9 @@ function Kollektion({
               );
             })}
           </div>
-          <div className="flex items-center justify-between gap-x-5 max-[859px]:w-full">
-            <Schalter
-              an={nur3d}
-              onWechsel={(an) => aendern({ nur3d: an })}
-              className="text-[13.5px] whitespace-nowrap text-[#1f2421] min-[560px]:text-[15px]"
-            >
-              Nur Modelle mit 3D-Ansicht
-            </Schalter>
-            <Sortieren filter={filter} aendern={aendern} className="min-[860px]:hidden" />
+          <div className="mt-1 flex items-center justify-between gap-x-5 min-[860px]:hidden">
+            <Nur3d an={nur3d} onWechsel={(an) => aendern({ nur3d: an })} />
+            <Sortieren filter={filter} aendern={aendern} />
           </div>
         </div>
       </div>
@@ -494,7 +510,8 @@ function Kollektion({
           </label>
         </div>
       </div>
-      <div ref={liste} className={SPALTE}>
+      {/* (few shoes found: the page keeps its height, the search field stays where it is) */}
+      <div ref={liste} className={cn(SPALTE, treffer && 'min-h-screen')}>
         <span className="sr-only" aria-live="polite">
           {modelle.length || fertig ? `${anzahl} ${anzahl === 1 ? 'Modell' : 'Modelle'}` : 'Kollektion wird geladen …'}
         </span>
@@ -510,12 +527,19 @@ function Kollektion({
               </h3>
               <div className={REIHE}>
                 {schuhe.map((modell) => (
-                  <Karte key={modell.id} modell={modell} zweiter={looks.get(modell.id)?.id} />
+                  <Karte key={`${modell.id} ${treffer?.get(modell.id) ?? ''}`} modell={modell} zweiter={looks.get(modell.id)?.id} gesucht={treffer?.get(modell.id) ?? undefined} />
                 ))}
               </div>
             </div>
           ))}
         </div>
+        {ohne3d && anzahl ? (
+          <p className="pt-12 text-center">
+            <Textknopf className="underline-offset-4 hover:underline" onClick={() => aendern({ nur3d: false })}>
+              {ohne3d === 1 ? '1 weiteres Modell' : `${ohne3d} weitere Modelle`} ohne 3D-Ansicht zeigen
+            </Textknopf>
+          </p>
+        ) : null}
         {/* (first visit: the cards' places until the collection is there) */}
         {modelle.length || fertig ? null : (
           <div className={cn(REIHE, 'pt-6')} aria-hidden>
@@ -533,9 +557,14 @@ function Kollektion({
           </p>
         ) : anzahl || !fertig ? null : (
           <p className="py-10 text-center">
-            Für diese Auswahl gibt es gerade kein Modell{nur3d ? ' mit 3D-Ansicht' : ''}.{' '}
-            {nur3d ? (
-              <Textknopf onClick={() => aendern({ nur3d: false })}>Auch Modelle ohne 3D zeigen</Textknopf>
+            {treffer ? `Zu „${suche.trim()}“ haben wir` : 'Für diese Auswahl gibt es gerade'} kein Modell{nur3d && (!treffer || ohne3d) ? ' mit 3D-Ansicht' : ''}
+            {treffer ? ' gefunden' : ''}.{' '}
+            {nur3d && (!treffer || ohne3d) ? (
+              <Textknopf onClick={() => aendern({ nur3d: false })}>
+                {ohne3d ? `${ohne3d} ${ohne3d === 1 ? 'Modell' : 'Modelle'} ohne 3D-Ansicht zeigen` : 'Auch Modelle ohne 3D zeigen'}
+              </Textknopf>
+            ) : treffer && !gesucht.length ? (
+              <Textknopf onClick={() => aendern({ suche: '' })}>Suche löschen</Textknopf>
             ) : (
               <Textknopf onClick={() => aendern({ wer: null, kategorie: 'Alle', nur3d: false })}>Filter zurücksetzen</Textknopf>
             )}
@@ -565,6 +594,74 @@ function useVorbei(gross: RefObject<HTMLElement | null>, liste: RefObject<HTMLEl
     };
   }, [gross, liste]);
   return vorbei;
+}
+
+/** The search field: a name, a colour, „Klett“ … the list below follows while the customer types */
+function Suchfeld({
+  feld,
+  wert,
+  sucht,
+  onWert,
+}: {
+  feld: RefObject<HTMLInputElement | null>;
+  wert: string;
+  sucht: boolean;
+  onWert: (wert: string) => void;
+}) {
+  return (
+    <form
+      role="search"
+      onSubmit={(event) => {
+        event.preventDefault();
+        // (a phone's keyboard makes room for the shoes)
+        feld.current?.blur();
+      }}
+      className="group/suche relative w-full min-[860px]:w-105"
+    >
+      <Search
+        aria-hidden
+        className={cn('pointer-events-none absolute top-1/2 left-4.5 size-5 -translate-y-1/2 text-[#1f2421]', sucht && 'animate-pulse')}
+        strokeWidth={1.8}
+      />
+      <input
+        ref={feld}
+        type="search"
+        value={wert}
+        onChange={(event) => onWert(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') onWert('');
+        }}
+        aria-label="Kollektion durchsuchen"
+        placeholder="Name, Farbe oder Klett suchen"
+        enterKeyHint="search"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        className="h-13 w-full rounded-full border border-[#dcd8d0] bg-white pr-13 pl-12.5 text-[16px] text-[#1f2421] transition-[border-color,box-shadow] outline-none placeholder:text-[#6b706c] hover:border-[#a9a59c] focus:border-[#1f2421] focus:shadow-[0_0_0_3px_rgba(31,36,33,.08)] [&::-webkit-search-cancel-button]:hidden"
+      />
+      {wert ? (
+        <button
+          type="button"
+          aria-label="Suche löschen"
+          onClick={() => {
+            onWert('');
+            feld.current?.focus();
+          }}
+          className="absolute top-1/2 right-1.5 grid size-10 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-[#6b706c] transition-colors hover:bg-[#f1f0ed] hover:text-[#1f2421]"
+        >
+          <X aria-hidden className="size-4.5" strokeWidth={2} />
+        </button>
+      ) : null}
+    </form>
+  );
+}
+
+function Nur3d({ an, onWechsel }: { an: boolean; onWechsel: (an: boolean) => void }) {
+  return (
+    <Schalter an={an} onWechsel={onWechsel} className="text-[13.5px] whitespace-nowrap text-[#1f2421] min-[560px]:text-[15px]">
+      Nur Modelle mit 3D-Ansicht
+    </Schalter>
+  );
 }
 
 function Sortieren({ filter, aendern, className }: { filter: Filter; aendern: (teil: Partial<Filter>) => void; className?: string }) {
@@ -630,7 +727,7 @@ function Schuhbild({ url, sichtbar = true, onDa }: { url: string; sichtbar?: boo
 }
 
 /** One shoe on one ground: its name, the shoe, its ready looks as small shoes that change the big one. */
-function Karte({ modell, zweiter }: { modell: Modell; zweiter?: string }) {
+function Karte({ modell, zweiter, gesucht }: { modell: Modell; zweiter?: string; gesucht?: string }) {
   const alleLooks = useMemo(
     () => (modell.drei ? modell.varianten.flatMap(({ id, name, bild }) => (bild ? [{ id, name, bild }] : [])) : []),
     [modell]
@@ -639,14 +736,16 @@ function Karte({ modell, zweiter }: { modell: Modell; zweiter?: string }) {
   const looks = useMemo(
     () => {
       const [original, ...weitere] = alleLooks;
-      weitere.sort((a, b) => Number(b.id === zweiter) - Number(a.id === zweiter));
+      // (searched for „blau“: the blue one, and the card opens with it)
+      const vorne = gesucht && gesucht !== original?.id ? gesucht : zweiter;
+      weitere.sort((a, b) => Number(b.id === vorne) - Number(a.id === vorne));
       return original ? [original, ...weitere].slice(0, LOOKS_AUF_KARTE) : [];
     },
-    [alleLooks, zweiter]
+    [alleLooks, zweiter, gesucht]
   );
   const original = alleLooks[0]?.id;
   // Pointing at a look shows it, a click keeps it
-  const [behalten, setBehalten] = useState(original);
+  const [behalten, setBehalten] = useState(alleLooks.some(({ id }) => id === gesucht) ? gesucht : original);
   const [gezeigt, setGezeigt] = useState<string | null>(null);
   // (the other pictures are fetched when the customer comes near, then they stay: changing does not flicker)
   const [alle, setAlle] = useState(false);

@@ -42,6 +42,10 @@ async function api(pfad: string, { params = {}, body, methode, timeout, signal }
 export const getThreeDCollection = async (cursor: string | null) =>
   api('/v3/three-d-model/get-collection', { params: { cursor: cursor ?? '', limit: 500 } });
 
+/** The shoes that fit the words of the search field, best first, each with the design that fits (a blue one for „blau“) */
+export const searchThreeDCollection = async (search: string, signal: AbortSignal) =>
+  api('/v3/three-d-model/search-collection', { params: { search }, timeout: 8000, signal });
+
 /** The customer's own words as changes to the shoe they design; only ids of the lists sent come back */
 export const createDesignAi = async (body: unknown) =>
   api('/v3/three-d-model/design-ai/create', { body, timeout: 70000 });
