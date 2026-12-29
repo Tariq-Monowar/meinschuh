@@ -124,6 +124,7 @@ export const getDigitalColors = async (type: FarbkartenArt, cursor: string | nul
 export interface SohlenEintrag {
   id: string;
   title: string;
+  category?: string | null;
   image: string;
   description?: string | null;
   brand: string;
@@ -138,10 +139,10 @@ export interface SohlenEintrag {
   isActive: boolean;
 }
 
-/** The catalogue's plate soles that can be ordered */
+/** The catalogue's soles that can be ordered */
 export const getSoles = async (cursor: string | null) => {
   const data = await api('/custom_shafts/sole-catalogue/get', {
-    params: { category: 'plate', isActive: true, limit: 100, cursor: cursor || undefined },
+    params: { category: 'plate,walking,Laufsohle_mit_Absatz', isActive: true, limit: 100, cursor: cursor || undefined },
   });
   return {
     sohlen: (data?.data?.items ?? []) as SohlenEintrag[],

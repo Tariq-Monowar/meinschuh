@@ -18,7 +18,7 @@ import Danke from './Danke';
 import { gruppenVon, useEntwurf, verwerfen, type EntwurfSteuerung, type Ledergruppe, type Modus, type Stand, type Vorlage } from './entwurf';
 import { lederName, merkeKarte } from './farben';
 import { ehrlicherText, kiAnfrage, kiAnwenden, senkelWunsch, type KiAntwort, type KiLage } from './ki';
-import { gewaehlteSohle, gummiHex } from './laufsohlen';
+import { gewaehlteSohle, trittIn3d } from './laufsohlen';
 import { absenden, meinEntwurf, neueId } from './gesendet';
 import { fotoQuelle, type Modell, type Variante } from './modelle';
 import { NichtGefunden } from './Modellseite';
@@ -372,7 +372,7 @@ function Gestalten({ modell, variante, entwurf }: { modell: Modell; variante: st
 
   const sohle = gewaehlteSohle(jetzt, sohlen.list);
   const tritt = useMemo<Outsole | null>(
-    () => sohle && { id: sohle.art, color: gummiHex(sohle, jetzt.sohlenfarbe), mm: sohle.item.thickness[0] || 4 },
+    () => sohle && trittIn3d(sohle, jetzt.sohlenfarbe),
     [sohle, jetzt.sohlenfarbe]
   );
 
@@ -439,7 +439,7 @@ function Gestalten({ modell, variante, entwurf }: { modell: Modell; variante: st
                 {stand.schritt === DETAILS ? (
                   <SchrittDetails modell={modell} steuerung={steuerung} futterkarte={futterkarte} />
                 ) : null}
-                {stand.schritt === BODEN ? <SchrittBoden steuerung={steuerung} /> : null}
+                {stand.schritt === BODEN ? <SchrittBoden steuerung={steuerung} eigenerAbsatz={sohle?.gruppe === 'absatz'} /> : null}
                 {stand.schritt === LAUFSOHLE ? <SchrittLaufsohle steuerung={steuerung} sohlen={sohlen} /> : null}
                 {stand.schritt === FERTIG ? (
                   <SchrittFertig

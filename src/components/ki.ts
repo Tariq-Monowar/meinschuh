@@ -66,6 +66,10 @@ function karteVon(stueck: CardLeather | undefined, karte: CardColor[]) {
   return gleich.find((farbe) => !istFutter(farbe)) ?? gleich[0];
 }
 
+/** Words of a wish that may mean the Laufsohle */
+const UM_SOHLE =
+  /sohle|sole|profil|tread|absatz|heel|grip|griff|halt|rutsch|slip|outdoor|draußen|wander|hik|berg|mountain|trail|gelände|robust|vibram|svig|zeus|friedrich|zegama|jumping|roccia/i;
+
 /** Everything the customer can pick, as the assistant reads it */
 export function kiAnfrage(wish: string, verlauf: { role: 'kunde' | 'ki'; text: string }[], lage: KiLage) {
   const { modell, entwurf, schritt, leder, futter, sohlen } = lage;
@@ -79,6 +83,7 @@ export function kiAnfrage(wish: string, verlauf: { role: 'kunde' | 'ki'; text: s
     if (!faerben.some((known) => known.name === name)) faerben.push({ name, hex: farbe.hex });
   }
   const sohle = sohlen?.find(({ item }) => String(item.id) === entwurf.sohle);
+  const umSohle = schritt === 3 || UM_SOHLE.test([wish, ...verlauf.slice(-2).map(({ text }) => text)].join(' '));
   const futterJetzt =
     entwurf.futter === TECHNIKER
       ? 'Techniker entscheidet'
@@ -123,7 +128,8 @@ export function kiAnfrage(wish: string, verlauf: { role: 'kunde' | 'ki'; text: s
       // (only when it is asked for: every word sent costs)
       ...(/rahmen|welt|frame/i.test(wish) ? LEDERRAHMEN.map((name) => ({ name, label: name })) : []),
     ],
-    sohlen: (sohlen ?? []).map((eintrag) => ({
+    // (all of them only when it is about the sole, else the four plates: every word sent costs)
+    sohlen: (sohlen ?? []).filter(({ gruppe }) => gruppe === 'platte' || umSohle).map((eintrag) => ({
       id: String(eintrag.item.id),
       name: eintrag.item.name,
       text: sohlenTexte(eintrag).kurz,

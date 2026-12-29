@@ -61,7 +61,8 @@ export function sohleIn3d({ drei, varianten: [original] }: Modell, entwurf: Pick
   const { aufbau, sohle } = entwurf.bild;
   const [heelMm, ballMm, toeMm] = drei.hoehen ?? [null, null, null];
   return {
-    heelMm,
+    // (a sole with a heel of its own: that heel makes the height, not the delivered one)
+    heelMm: laufsohle?.heelMm ? null : heelMm,
     ballMm,
     toeMm,
     heelShape: 'keil',

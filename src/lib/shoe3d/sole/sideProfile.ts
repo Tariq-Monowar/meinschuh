@@ -25,6 +25,10 @@ const THINNEST = 0.6;
 const FLAT = 0.12;
 /** Where the midsole would get too thin the incline meets the floor further back, but no further than this. */
 const FOOT_MIN = 0.42;
+/** The straight sole in front of a heel reaches the floor this share of the length before the roll-off … */
+const LANDING = 0.05;
+/** … and turns into it this softly, mm */
+const LANDING_MM = 3;
 /** Two straight pieces meet in a bend this soft, mm. */
 const BEND_MM = 1.2;
 /** Absatzrolle: the share of the length the back edge is rounded up over. */
@@ -62,10 +66,9 @@ const rise = (u: number) => (u < TOE_BEND ? (u * u) / (2 * TOE_BEND) : u - TOE_B
 
 /**
  * Side profile of one shoe. `top` is the underside of the welt along the sole: the last's own curve, which the
- * build-up follows and never changes. The sole's underside is ground straight, as a shoemaker does: a straight
- * incline from the heel, flat on the floor under the ball, then a clean rise to the tip. (As thick as the ball all
- * along, it repeated every curve of the last and touched the floor in one point only.) Heel, ball and toe have
- * exactly the typed heights.
+ * build-up follows and never changes. Under a heel block and a Stegkeil the sole is as thick as the ball all along,
+ * so the gap reaches from the heel to the ball, as in the 3D configurator. A Keilabsatz fills that gap: its midsole
+ * is ground in a straight incline. Then a clean rise to the tip. Heel, ball and toe have exactly the typed heights.
  */
 export function sideProfile(
   { heel: H, ball: B, toe: T }: Heights,
@@ -108,8 +111,20 @@ export function sideProfile(
     const u = clamp((s - contact) / (1 - contact), 0, 1);
     return tip * (contact < BALL_POINT ? Math.pow(u, ARC) : rise(u));
   };
+  /** Height over the floor of a sole as thick as the ball (the last's small waves evened out) */
+  const even = (s: number) => [-0.04, -0.02, 0, 0.02, 0.04].reduce((sum, d) => sum + room(clamp(s + d, 0, 1)), 0) / 5 - B;
+  const hollow = heelShape !== 'keil';
+  /** From the front edge of the heel straight down to the floor, as a shank runs; no nearer to the last than the ball is thick */
+  const front = heelShape === 'steg' ? STEG_HEEL : HEEL_BREAST;
+  const shank = last - LANDING;
+  const straight = (s: number) => Math.min(even(s), (even(front) * (shank - s)) / (shank - front));
   const under = (s: number) => {
-    const y = s < last ? over(slant(s), 0, Math.min(BEND_MM, wedge)) : toe(s);
+    let y: number;
+    if (s >= last) y = toe(s);
+    else if (!hollow) y = over(slant(s), 0, Math.min(BEND_MM, wedge));
+    // (over the heel it follows the last)
+    else if (s <= front) y = Math.max(0, even(s));
+    else y = over(straight(s), 0, Math.min(LANDING_MM, (even(front) * LANDING) / (shank - front)));
     // (the EVA stays whole where the last comes down further than the incline)
     return clamp(y, 0, Math.max(0, room(s) - Math.min(1, B)));
   };
@@ -121,8 +136,8 @@ export function sideProfile(
     let y = 0;
     if (heelShape === 'steg') {
       // the wedge stands on the heel and the ball, hollowed in an arch under the middle of the foot
-      const arch = smooth(STEG_HEEL, STEG_HEEL + 0.06, s) * (1 - smooth(STEG_HEEL + 0.08, Math.max(STEG_HEEL + 0.17, foot), s));
-      y = m * 0.8 * arch;
+      const arch = smooth(STEG_HEEL, STEG_HEEL + 0.06, s) * (1 - smooth(STEG_HEEL + 0.08, Math.max(STEG_HEEL + 0.17, last - 0.04), s));
+      y = m * 0.66 * arch;
     }
     if (heelRollMm > 0 && s < HEEL_ROLL) {
       y = Math.min(y + heelRollMm * Math.pow((HEEL_ROLL - s) / HEEL_ROLL, 2), room(s) - Math.min(2, H / 2));

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Laufsohle, useLaufsohlen } from '@/lib/sohlen';
+import type { Laufsohle, Sohlengruppe, useLaufsohlen } from '@/lib/sohlen';
 import { cn } from '@/lib/utils';
 import { anStelle } from './ansichten';
 import { Check, X } from 'lucide-react';
-import { KLEINTITEL, Lupe, Pille, Pillen, Punkt, Textknopf } from './bausteine';
+import { KLEINTITEL, KNOPF_HELL, Lupe, Pille, Pillen, Punkt, Textknopf } from './bausteine';
 import { TECHNIKER, type EntwurfSteuerung } from './entwurf';
-import { sohlenAngaben, sohlenHex, sohlenTexte, sohlenfarbe } from './laufsohlen';
+import { GRUPPEN, gewaehlteSohle, sohlenAngaben, sohlenHex, sohlenTexte, sohlenfarbe } from './laufsohlen';
 
 /** Step 4: the tread. */
 export default function SchrittLaufsohle({
@@ -17,6 +17,10 @@ export default function SchrittLaufsohle({
 }) {
   const { sohle, sohlenfarbe: farbe } = stand.jetzt;
   const [gross, setGross] = useState<Laufsohle | null>(null);
+  // (a group looked at, until another sole is chosen: then the one that sole is in)
+  const [offen, setOffen] = useState<{ gruppe: Sohlengruppe; bei: string | null } | null>(null);
+  const gruppe = offen?.bei === sohle && offen ? offen.gruppe : (gewaehlteSohle(stand.jetzt, list)?.gruppe ?? 'platte');
+  const gruppen = GRUPPEN.filter((eine) => !list || list.some((eintrag) => eintrag.gruppe === eine.gruppe));
 
   const waehlen = ({ item }: Laufsohle) => {
     const farben: string[] = item.colors;
@@ -24,7 +28,30 @@ export default function SchrittLaufsohle({
   };
 
   return (
-    <div {...anStelle('laufsohle')}>
+    <div {...anStelle(gruppe === 'absatz' ? 'absatzsohle' : 'laufsohle')}>
+      {failed ? null : (
+        <div className="mb-3.5">
+          <div role="group" aria-label="Art der Laufsohle" className="grid auto-cols-fr grid-flow-col gap-1 rounded-full bg-[#efede8] p-1">
+            {gruppen.map((eine) => (
+              <button
+                key={eine.gruppe}
+                type="button"
+                aria-pressed={eine.gruppe === gruppe}
+                onClick={() => setOffen({ gruppe: eine.gruppe, bei: sohle })}
+                className={cn(
+                  'min-h-11 cursor-pointer rounded-full px-1 text-[14px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-200',
+                  eine.gruppe === gruppe
+                    ? 'bg-white text-[#1f2421] shadow-[0_1px_4px_rgba(0,0,0,.12)]'
+                    : 'text-[#5b605c] hover:text-[#1f2421]'
+                )}
+              >
+                {eine.titel}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2.5 px-1 text-[15px] text-[#5b605c]">{GRUPPEN.find((eine) => eine.gruppe === gruppe)!.text}</p>
+        </div>
+      )}
       {failed ? (
         <p className="text-[15px] text-[#5b605c]">
           Die Laufsohlen konnten nicht geladen werden.{' '}
@@ -35,7 +62,7 @@ export default function SchrittLaufsohle({
       ) : (
         <div className="flex flex-col gap-2.5" aria-busy={!list}>
           {list
-            ? list.map((eintrag) => (
+            ? list.filter((eintrag) => eintrag.gruppe === gruppe).map((eintrag) => (
                 <Karte
                   key={eintrag.item.id}
                   sohle={eintrag}
@@ -108,14 +135,14 @@ function Karte({
         onClick={onWahl}
         className="flex w-full cursor-pointer items-center gap-3.5 p-2.5 text-left"
       >
-        <span className="grid size-23 flex-none place-items-center overflow-hidden rounded-[14px] bg-[#f3f1ec]">
+        <span className="grid size-23 flex-none grid-cols-1 grid-rows-1 place-items-center overflow-hidden rounded-[14px] border border-[#efece6] bg-white">
           {item.image && !bildFehlt ? (
             <img
               src={item.image}
               alt={`Laufsohle ${item.name}`}
               loading="lazy"
               onError={() => setBildFehlt(true)}
-              className="size-full object-cover"
+              className={cn('size-full', sohle.gruppe === 'platte' ? 'object-cover' : 'object-contain p-1')}
             />
           ) : (
             <span className="p-1.5 text-center text-[12px] text-[#8a8e8a]">Foto folgt</span>
@@ -144,12 +171,14 @@ function Karte({
             ))}
           </div>
           {item.image && !bildFehlt ? (
-            <Textknopf onClick={onGross} className="-ml-2 self-start">
+            <button type="button" onClick={onGross} className={cn(KNOPF_HELL, 'w-full border-[#1f2421]')}>
               <Lupe />
               Profil groß ansehen
-            </Textknopf>
+            </button>
+          ) : text ? (
+            // (no photo, no large view: only then the text is here)
+            <p className="text-[15px]">{text}</p>
           ) : null}
-          {text ? <p className="text-[15px]">{text}</p> : null}
           {tags.length ? (
             <div className="flex flex-wrap items-center gap-1.5">
               <span className={cn(KLEINTITEL, 'mr-1')}>Empfohlen für</span>
@@ -209,7 +238,7 @@ function Profil({ sohle, onZu }: { sohle: Laufsohle; onZu: () => void }) {
         <img
           src={sohle.item.image}
           alt="Profil der Laufsohle"
-          className="aspect-square max-h-[65vh] w-full rounded-[20px] bg-[#f3f1ec] object-contain"
+          className="aspect-square max-h-[65vh] w-full rounded-[20px] border border-[#efece6] bg-white object-contain p-2"
         />
         <p className="text-[15px] text-[#3d423f]">{text || kurz}</p>
       </div>

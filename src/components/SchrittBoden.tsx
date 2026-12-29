@@ -12,7 +12,14 @@ const SCHICHTEN: { id: keyof Bodenfarben; titel: string; text: string }[] = [
 ];
 
 /** Step 3: the colours of the sole's layers, and what the Rahmen is made of. */
-export default function SchrittBoden({ steuerung: { stand, aendern } }: { steuerung: EntwurfSteuerung }) {
+export default function SchrittBoden({
+  steuerung: { stand, aendern },
+  eigenerAbsatz,
+}: {
+  steuerung: EntwurfSteuerung;
+  /** The chosen Laufsohle brings its heel along: there is no Absatzkeil */
+  eigenerAbsatz: boolean;
+}) {
   const { boden } = stand.jetzt;
   const faerben = (neu: Partial<Bodenfarben>) => aendern({ boden: { ...boden, ...neu }, bodenSelbst: true });
   const ganz = BODENFARBEN.find(
@@ -41,7 +48,11 @@ export default function SchrittBoden({ steuerung: { stand, aendern } }: { steuer
         <div key={id} {...anStelle(id)} className="px-1">
           <Ueberschrift className="mb-0.5 text-[16.5px]">{titel}</Ueberschrift>
           <p className="mb-2.5 text-[14px] text-[#6b706c]">{text}</p>
-          <Farben ist={(name) => boden[id] === name} onWahl={(name) => faerben({ [id]: name })} />
+          {id === 'absatzkeil' && eigenerAbsatz ? (
+            <Hinweis>Deine Laufsohle bringt ihren eigenen Absatz mit. Ein Keil ist nicht nötig.</Hinweis>
+          ) : (
+            <Farben ist={(name) => boden[id] === name} onWahl={(name) => faerben({ [id]: name })} />
+          )}
         </div>
       ))}
     </>

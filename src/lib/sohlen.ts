@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getSoles, type SohlenEintrag } from './api';
+import type { OutsoleId } from './shoe3d/sole/soleData';
 
 export type SoleColor = 'Black' | 'White' | 'Brown' | 'Grey' | 'Blue' | 'Beige';
 
@@ -20,17 +21,34 @@ export interface Sohle {
   applications: string[];
 }
 
-/** Laufsohlen that exist as a 3D model: catalogue title → id of the tread */
-const LAUFSOHLEN = [
-  { art: 'astro-star', label: 'NORA Astro Star', title: /astro\s*star/i },
-  { art: 'safe-walking-7120', label: 'VIBRAM Safe Walking', title: /safe\s*walking/i },
-  { art: 'trekking', label: 'VIBRAM Megalug', title: /megalug/i },
-  { art: 'netzprofil', label: 'VIBRAM Ciliegio', title: /ciliegio/i },
-] as const;
+/** The groups of the catalogue, as the partner's order form has them */
+export type Sohlengruppe = 'platte' | 'laufsohle' | 'absatz';
+
+/**
+ * Laufsohlen that exist as a 3D model: catalogue title → id of the tread. Those of the group `absatz` bring a heel of
+ * their own: the catalogue's Stärke is that heel, `vorn` what the sole measures at the front (Newflex: its description;
+ * Roccia 1136: the 3D configurator's value, the catalogue has none).
+ */
+const LAUFSOHLEN: { art: OutsoleId; gruppe: Sohlengruppe; label: string; title: RegExp; vorn?: number }[] = [
+  { art: 'astro-star', gruppe: 'platte', label: 'NORA Astro Star', title: /astro\s*star/i },
+  { art: 'safe-walking-7120', gruppe: 'platte', label: 'VIBRAM Safe Walking', title: /safe\s*walking/i },
+  { art: 'trekking', gruppe: 'platte', label: 'VIBRAM Megalug', title: /megalug/i },
+  { art: 'netzprofil', gruppe: 'platte', label: 'VIBRAM Ciliegio', title: /ciliegio/i },
+  { art: 'zeus-su621', gruppe: 'laufsohle', label: 'SVIG Zeus', title: /zeus/i },
+  { art: 'friedrich', gruppe: 'laufsohle', label: 'VIBRAM Friedrich', title: /friedrich/i },
+  { art: 'zegama', gruppe: 'laufsohle', label: 'VIBRAM Zegama', title: /zegama/i },
+  { art: 'jumping-519', gruppe: 'laufsohle', label: 'SVIG Jumping', title: /jumping/i },
+  { art: 'roccia-newflex', gruppe: 'absatz', label: 'VIBRAM Roccia Newflex', title: /roccia.*newflex/i, vorn: 10.5 },
+  { art: 'roccia-1136', gruppe: 'absatz', label: 'VIBRAM Roccia 1136, separater Absatz', title: /roccia\s*1136.*separat/i, vorn: 8 },
+  { art: 'roccia-1136-caramel', gruppe: 'absatz', label: 'VIBRAM Roccia 1136', title: /roccia\s*1136(?!.*separat)/i, vorn: 8 },
+];
 
 export interface Laufsohle {
-  art: (typeof LAUFSOHLEN)[number]['art'];
+  art: OutsoleId;
+  gruppe: Sohlengruppe;
   label: string;
+  /** mm at the front, of a sole with a heel of its own */
+  vorn?: number;
   item: Sohle;
 }
 
@@ -81,11 +99,11 @@ function alsSohle(eintrag: SohlenEintrag): Sohle {
 
 /** The Laufsohlen with a 3D model that can be delivered. One that comes in several sizes is the technician's choice. */
 const laufsohlenAus = (eintraege: SohlenEintrag[]): Laufsohle[] =>
-  LAUFSOHLEN.flatMap(({ art, label, title }) => {
+  LAUFSOHLEN.flatMap(({ title, ...sohle }) => {
     const eintrag = eintraege.find(
-      (sohle) => sohle.isActive && title.test(sohle.title) && sohle.availability !== 'unavailable' && (sohle.sizes?.length ?? 0) < 2
+      (einer) => einer.isActive && title.test(einer.title) && einer.availability !== 'unavailable' && (einer.sizes?.length ?? 0) < 2
     );
-    return eintrag ? [{ art, label, item: alsSohle(eintrag) }] : [];
+    return eintrag ? [{ ...sohle, item: alsSohle(eintrag) }] : [];
   });
 
 async function laden() {

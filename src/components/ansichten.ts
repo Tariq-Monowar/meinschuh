@@ -16,7 +16,9 @@ export type Stelle =
   | 'futter'
   | 'boden'
   | keyof Bodenfarben
-  | 'laufsohle';
+  | 'laufsohle'
+  /** A Laufsohle with a heel of its own */
+  | 'absatzsohle';
 
 const ATTRIBUT = 'data-stelle';
 export const anStelle = (stelle: Stelle) => ({ [ATTRIBUT]: stelle });
@@ -65,6 +67,8 @@ export function blickAuf(stelle: Stelle, { teile, drei }: Modell, gruppen: Leder
       return { ansicht: 'ferse', teile: [SOHLENTEILE[stelle]] };
     case 'laufsohle':
       return { ansicht: 'sohle', teile: [] };
+    case 'absatzsohle':
+      return { ansicht: 'boden', teile: [] };
     default: {
       const gruppe = gruppen.find(({ index }) => stelle === `leder:${index}`);
       const ids = gruppe?.teile.map(({ id }) => id) ?? [];
