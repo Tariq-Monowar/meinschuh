@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { bildserver } from './modelle';
+import { farbenAus, type Schuhfarben } from './schuhfarben';
 
 /**
  * Where the shoe stands in its picture. The pictures are cut very differently (a boot fills the height, a low shoe
@@ -12,6 +13,7 @@ interface Lage {
   /** Width of the shoe as part of the picture, and its width : height */
   breite: number;
   form: number;
+  farben: Schuhfarben | null;
 }
 
 const KANTE = 128;
@@ -41,7 +43,7 @@ function lies(bild: HTMLImageElement): Lage | null {
     }
   const [b, h] = [rechts - links + 1, unten - oben + 1];
   if (b < breite * 0.15 || h < hoehe * 0.15) return null;
-  return { mitte: (links + b / 2) / breite, unten: 1 - (unten + 1) / hoehe, breite: b / breite, form: b / h };
+  return { mitte: (links + b / 2) / breite, unten: 1 - (unten + 1) / hoehe, breite: b / breite, form: b / h, farben: farbenAus(data, breite, [links, rechts, oben, unten]) };
 }
 
 const gemessen = new Map<string, Promise<Lage | null>>();
@@ -69,28 +71,38 @@ function messen(url: string) {
   return lage;
 }
 
-/** undefined: not measured yet. `los`: only pictures that are about to be seen are measured */
-export function useSchuhlage(url: string, los: boolean) {
+/** One entry per picture, undefined: not measured yet. `los`: only pictures that are about to be seen are measured */
+export function useSchuhlagen(urls: string[], los: boolean) {
   const [, neu] = useState(0);
+  const alle = urls.join(' ');
   useEffect(() => {
     let da = true;
-    if (los && !fertig.has(url)) void messen(url).then(() => da && neu((n) => n + 1));
+    const offen = alle.split(' ').filter((url) => url && !fertig.has(url));
+    if (los && offen.length) void Promise.all(offen.map(messen)).then(() => da && neu((n) => n + 1));
     return () => void (da = false);
-  }, [url, los]);
-  return fertig.get(url);
+  }, [alle, los]);
+  return urls.map((url) => fertig.get(url));
 }
+
+/** How high the highest shoe is, as part of the box's width: the box is made for it */
+export const HOECHSTER = 0.71;
 
 /**
  * Every shoe equally big and on the same ground. A boot is as long as a low shoe but much higher: the low one gets a
- * little more length, then both look the same size. Widths and heights are parts of the box's width.
+ * little more length, then both look the same size. Widths and heights are parts of the box's width; the sole stands
+ * on the box's lower edge.
  */
-export function gleichGross({ mitte, unten, breite, form }: Lage, klein = false) {
-  // (a small picture has no box around it: the shoe fills its square)
-  const schuh = klein ? Math.min(0.82 * form ** 0.35, 0.84 * form, 0.96) : Math.min(0.64 * form ** 0.35, 0.63 * form, 0.86);
+export function gleichGross({ mitte, unten, breite, form }: Lage) {
+  const schuh = Math.min(HOECHSTER * form ** 0.35, HOECHSTER * form, 0.86);
+  // (many pictures end in the shoe's soft shadow: it fades out instead of being cut)
+  const rand = Math.max(0, (1 - breite) / 2) * 100;
+  const maske = `linear-gradient(90deg, transparent, #000 ${rand}%, #000 ${100 - rand}%, transparent)`;
   return {
     left: '50%',
-    bottom: klein ? '10%' : '8%',
+    bottom: 0,
     width: `${(schuh / breite) * 100}%`,
     transform: `translate(${-mitte * 100}%, ${unten * 100}%)`,
+    maskImage: maske,
+    WebkitMaskImage: maske,
   };
 }

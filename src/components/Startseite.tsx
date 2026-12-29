@@ -1,17 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from '@/lib/router';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, Footprints, Palette, Ruler, Rotate3d } from 'lucide-react';
+import { ArrowRight, ChevronDown, Footprints, Palette, Ruler } from 'lucide-react';
 import { useColorCard } from '@/lib/farbkarte';
 import { cn } from '@/lib/utils';
 import { Schimmer } from './Assistent';
 import { KNOPF, Lederstueck, Schalter, TEXTKNOPF, Textknopf } from './bausteine';
+import { ersteLooks } from './auftaktlooks';
 import { lederName, merkeKarte } from './farben';
-import { BEIDE, bildserver, FOTO_KARTE, fotoQuelle, merkeKartenbild, seitenfotoVorladen, type Modell, type Variante } from './modelle';
+import { BEIDE, FOTO_KARTE, fotoQuelle, merkeKartenbild, seitenfotoVorladen, type Modell } from './modelle';
 import { usePartner } from './partner';
 import { useSeitentitel } from './seitentitel';
 import MeineEntwuerfe from './MeineEntwuerfe';
-import { gleichGross, useSchuhlage } from './schuhlage';
+import { gleichGross, HOECHSTER, useSchuhlagen } from './schuhlage';
+import { lederstueck, unterscheidbar } from './schuhfarben';
 import { useKollektion } from './useKollektion';
 
 type Kollektion = ReturnType<typeof useKollektion>;
@@ -19,7 +21,7 @@ type Kollektion = ReturnType<typeof useKollektion>;
 const SPALTE = 'mx-auto w-full max-w-[1280px] px-[max(4vw,16px)]';
 const KATEGORIEN = ['Sneaker', 'Knöchelhoch', 'Halbschuhe', 'Sandalen'];
 /** Three big shoes in a row; phones two */
-const REIHE = 'grid grid-cols-2 gap-x-3 gap-y-8 min-[560px]:gap-x-5 min-[860px]:grid-cols-3 min-[860px]:gap-x-6 min-[860px]:gap-y-14';
+const REIHE = 'grid grid-cols-2 gap-3 min-[560px]:gap-4 min-[860px]:grid-cols-3 min-[860px]:gap-6';
 const WECHSEL_MS = 4200;
 
 const ABLAUF = [
@@ -28,7 +30,7 @@ const ABLAUF = [
   { Zeichen: Ruler, titel: 'Nach Maß gefertigt', text: 'Aus italienischem Leder, direkt aus Italien.' },
 ];
 
-type Sortierung = 'beliebt' | 'name' | 'preis';
+type Sortierung = 'beliebt' | 'name';
 interface Filter {
   wer: string | null;
   kategorie: string;
@@ -74,11 +76,6 @@ export default function Startseite() {
     zurueckBei = null;
   }, []);
 
-  const zeige = (wer: string) => {
-    aendern({ wer: filter.wer === wer ? null : wer });
-    zurKollektion();
-  };
-
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-[#efece6] bg-[#fbfaf8]/85 backdrop-blur-md">
@@ -88,23 +85,7 @@ export default function Startseite() {
             'grid min-h-18 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 max-[700px]:min-h-15 max-[700px]:grid-cols-[minmax(0,1fr)_auto] max-[700px]:gap-3'
           )}
         >
-          <nav className="flex gap-1.5 max-[700px]:order-2 max-[700px]:justify-end" aria-label="Kollektion">
-            {BEIDE.map((wer) => (
-              <button
-                key={wer}
-                type="button"
-                aria-pressed={filter.wer === wer}
-                onClick={() => zeige(wer)}
-                className={cn(
-                  'min-h-10 cursor-pointer rounded-full px-4 text-[15px] transition-colors max-[420px]:px-3',
-                  filter.wer === wer ? 'bg-[#1f2421] text-white' : 'text-[#1f2421] hover:bg-black/[.05]'
-                )}
-              >
-                {wer}
-              </button>
-            ))}
-          </nav>
-          <div className="min-w-0 text-center leading-[1.1] max-[700px]:order-1 max-[700px]:text-left">
+          <div className="min-w-0 text-center leading-[1.1] min-[701px]:col-start-2 max-[700px]:text-left">
             <span className="block text-[21px] font-bold tracking-[.1em] uppercase max-[700px]:line-clamp-2 max-[700px]:text-[15px] max-[700px]:tracking-[.06em] max-[700px]:break-words">
               {partner.name}
             </span>
@@ -112,7 +93,7 @@ export default function Startseite() {
               <span className="mt-0.5 block text-[11.5px] tracking-[.16em] text-[#7a7e7a] uppercase">{partner.ort}</span>
             ) : null}
           </div>
-          <span className="justify-self-end text-right text-[12px] leading-tight text-[#7a7e7a] max-[700px]:hidden">
+          <span className="justify-self-end text-right text-[12px] leading-tight text-[#7a7e7a] max-[700px]:text-[10.5px]">
             Configurator by
             <br />
             <b className="font-semibold tracking-[.12em] text-[#1f2421]">FEETF1RST</b>
@@ -318,6 +299,44 @@ function Auftakt({ modelle }: { modelle: Modell[] }) {
   );
 }
 
+/** A choice of few: all of them in view, the chosen one filled */
+function Auswahl({
+  name,
+  werte,
+  wert,
+  onWert,
+  className,
+}: {
+  name: string;
+  werte: { wert: string | null; text: string }[];
+  wert: string | null;
+  onWert: (wert: string | null) => void;
+  className?: string;
+}) {
+  return (
+    <div role="group" aria-label={name} className={cn('inline-flex rounded-full bg-[#f0ede7] p-1', className)}>
+      {werte.map((einer) => (
+        <button
+          key={einer.text}
+          type="button"
+          aria-pressed={einer.wert === wert}
+          onClick={() => onWert(einer.wert)}
+          className={cn(
+            'min-h-9 cursor-pointer rounded-full px-4.5 text-[15px] transition-[background-color,box-shadow] duration-200 max-[559px]:flex-1',
+            einer.wert === wert
+              ? 'bg-white font-medium text-[#1f2421] shadow-[0_1px_3px_rgba(31,36,33,.14)]'
+              : 'text-[#5b605c] hover:text-[#1f2421]'
+          )}
+        >
+          {einer.text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const WER = [{ wert: null, text: 'Alle' }, ...BEIDE.map((wer) => ({ wert: wer, text: wer }))];
+
 function Kollektion({
   kollektion: { modelle, fertig, fehler, nochmal },
   filter,
@@ -328,126 +347,160 @@ function Kollektion({
   aendern: (teil: Partial<Filter>) => void;
 }) {
   const { wer, kategorie, nur3d, sortierung } = filter;
-  const kategorien = ['Alle', ...new Set([...KATEGORIEN, ...modelle.map((modell) => modell.kategorie)])];
+  const leiste = useRef<HTMLDivElement>(null);
 
-  const liste = useMemo(() => {
-    const passend = modelle.filter(
-      (modell) =>
-        (!wer || modell.geschlecht.includes(wer)) &&
-        (kategorie === 'Alle' || modell.kategorie === kategorie) &&
-        (!nur3d || modell.drei)
-    );
-    // („Beliebtheit“: the collection's own order)
-    if (sortierung === 'name') passend.sort((a, b) => a.name.localeCompare(b.name, 'de'));
-    if (sortierung === 'preis') passend.sort((a, b) => (a.preis ?? Infinity) - (b.preis ?? Infinity) || 0);
-    return passend;
-  }, [modelle, wer, kategorie, nur3d, sortierung]);
+  /** What the other filters leave, of every category: the numbers beside the categories say what a click shows */
+  const passend = useMemo(
+    () => modelle.filter((modell) => (!wer || modell.geschlecht.includes(wer)) && (!nur3d || modell.drei)),
+    [modelle, wer, nur3d]
+  );
+  const kategorien = useMemo(() => {
+    const namen = [...new Set([...KATEGORIEN, ...modelle.map((modell) => modell.kategorie)])];
+    const alle = namen.map((name) => ({ name, anzahl: passend.filter((modell) => modell.kategorie === name).length }));
+    // (only those with shoes: a click never leads to an empty page. The chosen one stays, to be able to leave it)
+    return [{ name: 'Alle', anzahl: passend.length }, ...alle.filter(({ name, anzahl }) => anzahl || name === kategorie)];
+  }, [modelle, passend, kategorie]);
 
-  /** The whole collection stands category by category; a list sorted by name or price stays one list */
-  const gruppen = useMemo(() => {
-    if (kategorie !== 'Alle' || sortierung !== 'beliebt') return [{ name: '', schuhe: liste }];
-    return [...new Set([...KATEGORIEN, ...liste.map((modell) => modell.kategorie)])]
-      .map((name) => ({ name, schuhe: liste.filter((modell) => modell.kategorie === name) }))
-      .filter(({ schuhe }) => schuhe.length);
-  }, [liste, kategorie, sortierung]);
+  /** Category by category; inside in the chosen order („Beliebtheit“: the collection's own) */
+  const gruppen = useMemo(
+    () =>
+      kategorien
+        .filter(({ name, anzahl }) => name !== 'Alle' && anzahl && (kategorie === 'Alle' || kategorie === name))
+        .map(({ name }) => {
+          const schuhe = passend.filter((modell) => modell.kategorie === name);
+          if (sortierung === 'name') schuhe.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+          return { name, schuhe };
+        }),
+    [kategorien, passend, kategorie, sortierung]
+  );
+  const anzahl = gruppen.reduce((summe, { schuhe }) => summe + schuhe.length, 0);
+  const looks = useMemo(() => ersteLooks(modelle), [modelle]);
+
+  /** Another category from far down the list: its first shoes, not somewhere in its middle */
+  const waehle = (name: string) => {
+    aendern({ kategorie: name });
+    const steht = leiste.current && leiste.current.getBoundingClientRect().top <= 80;
+    if (steht) requestAnimationFrame(() => document.getElementById('modelle')?.scrollIntoView({ behavior: 'instant' }));
+  };
 
   return (
-    <section id="kollektion" className={cn(SPALTE, 'scroll-mt-20 pt-4 pb-5')}>
-      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-        <h2 className="text-[clamp(26px,2.6vw,34px)] font-semibold tracking-[-.01em]">
-          {wer ? `Kollektion ${wer}` : 'Unsere Kollektion'}
-        </h2>
-        <nav className="flex flex-wrap gap-1.5" aria-label="Kategorie">
-          {kategorien.map((name) => {
-            const on = kategorie === name;
-            return (
-              <button
-                key={name}
-                type="button"
-                aria-pressed={on}
-                onClick={() => aendern({ kategorie: name })}
-                className={cn(
-                  'relative min-h-10 cursor-pointer rounded-full px-4 text-[15px] transition-colors',
-                  on ? 'text-white' : 'text-[#1f2421] hover:bg-black/[.05]'
-                )}
-              >
-                {on ? (
-                  <motion.span
-                    layoutId="kategorie-marke"
-                    className="absolute inset-0 rounded-full bg-[#1f2421]"
-                    transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                  />
-                ) : null}
-                <span className="relative">{name}</span>
-              </button>
-            );
-          })}
-        </nav>
+    <section id="kollektion" className="scroll-mt-14 pt-8 pb-16 min-[860px]:pt-10">
+      <div className={cn(SPALTE, 'flex flex-wrap items-end justify-between gap-x-10 gap-y-5')}>
+        <div>
+          <h2 className="text-[clamp(30px,3.1vw,44px)] leading-[1.08] font-bold tracking-[-.025em]">Unsere Kollektion</h2>
+          <p className="mt-2 text-[15.5px] text-[#5b605c] min-[860px]:text-[17px]">
+            Such dir ein Modell aus und probier die Farben gleich hier.
+          </p>
+        </div>
+        <Auswahl name="Für wen" werte={WER} wert={wer} onWert={(neu) => aendern({ wer: neu })} className="min-[1100px]:hidden" />
+        <Werkzeuge filter={filter} aendern={aendern} className="max-[1099px]:hidden" />
       </div>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-y border-[#efece6] py-2.5 text-[15px]">
-        <span aria-live="polite" className="text-[#5b605c]">
-          {modelle.length || fertig ? `${liste.length} ${liste.length === 1 ? 'Modell' : 'Modelle'}` : 'Kollektion wird geladen …'}
+
+      {/* stays in view: 30 shoes and more are a long way */}
+      <div ref={leiste} className="sticky top-15 z-20 mt-4 bg-[#fbfaf8] min-[701px]:top-18 min-[860px]:mt-6">
+        <div className={cn(SPALTE, 'flex items-center justify-between gap-x-6 py-2.5')}>
+          <nav
+            className="-mx-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-[860px]:mx-0 min-[860px]:px-0"
+            aria-label="Kategorie"
+          >
+            {kategorien.map(({ name, anzahl: davon }) => {
+              const on = kategorie === name;
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => waehle(name)}
+                  className={cn(
+                    'min-h-10 flex-none cursor-pointer rounded-full px-4 text-[15px] whitespace-nowrap transition-colors',
+                    on ? 'bg-[#1f2421] text-white' : 'text-[#1f2421] hover:bg-black/[.05]'
+                  )}
+                >
+                  {name}
+                  {davon ? (
+                    <span className={cn('ml-1.5 text-[13px] tabular-nums', on ? 'text-white/70' : 'text-[#6b706c]')}>{davon}</span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </nav>
+          <Auswahl name="Für wen" werte={WER} wert={wer} onWert={(neu) => aendern({ wer: neu })} className="flex-none max-[1099px]:hidden" />
+        </div>
+      </div>
+      <div className={SPALTE}>
+        <Werkzeuge filter={filter} aendern={aendern} className="justify-between pt-1 min-[1100px]:hidden" />
+        <span className="sr-only" aria-live="polite">
+          {modelle.length || fertig ? `${anzahl} ${anzahl === 1 ? 'Modell' : 'Modelle'}` : 'Kollektion wird geladen …'}
         </span>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-          <Schalter an={nur3d} onWechsel={(an) => aendern({ nur3d: an })} className="text-[15px] text-[#1f2421]">
-            Nur Modelle mit 3D-Ansicht
-          </Schalter>
-          <label className="flex items-center gap-2 text-[#5b605c]">
-            Sortieren
-            <select
-              value={sortierung}
-              onChange={(event) => aendern({ sortierung: event.target.value as Sortierung })}
-              className="min-h-10 cursor-pointer rounded-full border border-[#e0ddd6] bg-white px-3.5 text-[#1f2421] outline-none focus:border-[#1f2421]"
-            >
-              <option value="beliebt">Beliebtheit</option>
-              <option value="name">Name A–Z</option>
-              <option value="preis">Preis</option>
-            </select>
-          </label>
-        </div>
-      </div>
-      {gruppen.map(({ name, schuhe }) => (
-        <div key={name} className="pt-6 pb-4 min-[860px]:pt-8">
-          {name ? (
-            <h3 className="mb-4 flex items-baseline gap-2.5 text-[20px] font-semibold min-[860px]:mb-5 min-[860px]:text-[24px]">
-              {name}
-              <span className="text-[15px] font-normal text-[#6b706c]">{schuhe.length}</span>
-            </h3>
-          ) : null}
-          <div className={REIHE}>
-            <AnimatePresence initial={false}>
-              {schuhe.map((modell, i) => (
-                <Karte key={modell.id} modell={modell} nr={i} gemischt={!nur3d} />
-              ))}
-            </AnimatePresence>
-          </div>
-        </div>
-      ))}
-      {/* (first visit: the cards' places until the collection is there) */}
-      {modelle.length || fertig ? null : (
-        <div className={cn(REIHE, 'pt-6')} aria-hidden>
-          {Array.from({ length: 6 }, (_, i) => (
-            <span key={i} className="flex flex-col gap-3">
-              <Schimmer className="aspect-square w-full rounded-[18px] min-[560px]:aspect-5/4 min-[560px]:rounded-[22px]" />
-              <Schimmer className="h-5 w-24 rounded-full" />
-            </span>
+
+        <div id="modelle" className="scroll-mt-30 min-[701px]:scroll-mt-33">
+          {gruppen.map(({ name, schuhe }) => (
+            <div key={name} className="pt-5 not-first:pt-14 min-[860px]:pt-6 min-[860px]:not-first:pt-22">
+              <h3 className="mb-3.5 flex items-baseline gap-2.5 text-[23px] leading-tight font-bold tracking-[-.02em] min-[860px]:mb-5 min-[860px]:text-[30px]">
+                {name}
+                <span className="text-[15px] font-normal tracking-normal text-[#6b706c]">
+                  {schuhe.length} {schuhe.length === 1 ? 'Modell' : 'Modelle'}
+                </span>
+              </h3>
+              <div className={REIHE}>
+                <AnimatePresence initial={false}>
+                  {schuhe.map((modell, i) => (
+                    <Karte key={modell.id} modell={modell} nr={i} erster={looks.get(modell.id)?.id} allein={schuhe.length === 1} />
+                  ))}
+                </AnimatePresence>
+              </div>
+            </div>
           ))}
         </div>
-      )}
-      {fehler && !modelle.length ? (
-        <p className="py-10 text-center">
-          Die Kollektion konnte gerade nicht geladen werden.{' '}
-          <Textknopf className="underline-offset-4 hover:underline" onClick={nochmal}>
-            Erneut versuchen
-          </Textknopf>
-        </p>
-      ) : liste.length || !fertig ? null : (
-        <p className="py-10 text-center">
-          Für diese Auswahl gibt es gerade kein Modell.{' '}
-          <Textknopf onClick={() => aendern({ wer: null, kategorie: 'Alle', nur3d: false })}>Filter zurücksetzen</Textknopf>
-        </p>
-      )}
+        {/* (first visit: the cards' places until the collection is there) */}
+        {modelle.length || fertig ? null : (
+          <div className={cn(REIHE, 'pt-6')} aria-hidden>
+            {Array.from({ length: 6 }, (_, i) => (
+              <Schimmer key={i} className="aspect-[2/3] w-full rounded-[20px] min-[560px]:aspect-[6/7] min-[860px]:rounded-[28px]" />
+            ))}
+          </div>
+        )}
+        {fehler && !modelle.length ? (
+          <p className="py-10 text-center">
+            Die Kollektion konnte gerade nicht geladen werden.{' '}
+            <Textknopf className="underline-offset-4 hover:underline" onClick={nochmal}>
+              Erneut versuchen
+            </Textknopf>
+          </p>
+        ) : anzahl || !fertig ? null : (
+          <p className="py-10 text-center">
+            Für diese Auswahl gibt es gerade kein Modell{nur3d ? ' mit 3D-Ansicht' : ''}.{' '}
+            {nur3d ? (
+              <Textknopf onClick={() => aendern({ nur3d: false })}>Auch Modelle ohne 3D zeigen</Textknopf>
+            ) : (
+              <Textknopf onClick={() => aendern({ wer: null, kategorie: 'Alle', nur3d: false })}>Filter zurücksetzen</Textknopf>
+            )}
+          </p>
+        )}
+      </div>
     </section>
+  );
+}
+
+function Werkzeuge({ filter, aendern, className }: { filter: Filter; aendern: (teil: Partial<Filter>) => void; className?: string }) {
+  return (
+    <div className={cn('flex flex-none items-center gap-x-5', className)}>
+      <Schalter an={filter.nur3d} onWechsel={(an) => aendern({ nur3d: an })} className="text-[13.5px] whitespace-nowrap text-[#1f2421] min-[560px]:text-[15px]">
+        Nur Modelle mit 3D-Ansicht
+      </Schalter>
+      <label className="relative flex-none">
+        <span className="sr-only">Sortieren</span>
+        <select
+          value={filter.sortierung}
+          onChange={(event) => aendern({ sortierung: event.target.value as Sortierung })}
+          className="min-h-10 cursor-pointer appearance-none rounded-full border border-[#dcd8d0] bg-transparent pr-9 pl-4 text-[15px] text-[#1f2421] transition-colors hover:border-[#1f2421] max-[559px]:border-transparent max-[559px]:pr-5 max-[559px]:pl-0 max-[559px]:text-[13.5px]"
+        >
+          <option value="beliebt">Beliebtheit</option>
+          <option value="name">Name A–Z</option>
+        </select>
+        <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 max-[559px]:right-0" strokeWidth={1.8} />
+      </label>
+    </div>
   );
 }
 
@@ -465,24 +518,29 @@ function vorladen({ drei, foto }: Modell) {
   document.head.append(link);
 }
 
-/** A shoe's picture in its box, every shoe equally big (see schuhlage) */
-function Schuhbild({ url, klein, sichtbar = true }: { url: string; klein?: boolean; sichtbar?: boolean }) {
+/** A shoe's picture in its place, every shoe equally big (see schuhlage) */
+function Schuhbild({ url, sichtbar = true, onDa }: { url: string; sichtbar?: boolean; onDa?: () => void }) {
   const [da, setDa] = useState(false);
-  const lage = useSchuhlage(url, da);
+  const [lage] = useSchuhlagen([url], da);
+  const geladen = () => {
+    setDa(true);
+    onDa?.();
+  };
   return (
     <img
-      {...(klein ? { src: bildserver(url, 256) } : fotoQuelle(url, FOTO_KARTE))}
+      {...fotoQuelle(url, FOTO_KARTE)}
       alt=""
-      data-gross={!klein && sichtbar ? '' : undefined}
+      data-gross={sichtbar ? '' : undefined}
       loading="lazy"
       decoding="async"
       // (a picture from the cache may be loaded before React listens)
-      ref={(bild) => void (bild?.complete && bild.naturalWidth && setDa(true))}
-      onLoad={() => setDa(true)}
-      style={lage ? gleichGross(lage, klein) : undefined}
+      ref={(bild) => void (bild?.complete && bild.naturalWidth && !da && geladen())}
+      onLoad={geladen}
+      style={lage ? gleichGross(lage) : undefined}
       className={cn(
-        'absolute mix-blend-multiply transition-opacity duration-200',
-        lage ? 'h-auto max-w-none' : 'inset-x-[11%] top-[22%] h-[70%] w-[78%] object-contain',
+        // (a touch lighter: the pictures' own ground is not everywhere quite white)
+        'absolute mix-blend-multiply brightness-[1.03] transition-opacity duration-200',
+        lage ? 'h-auto max-w-none' : 'inset-x-[8%] inset-y-0 h-full w-[84%] object-contain object-bottom',
         // (shown once its place is known: it never jumps)
         (!sichtbar || !da || lage === undefined) && 'opacity-0'
       )}
@@ -490,146 +548,189 @@ function Schuhbild({ url, klein, sichtbar = true }: { url: string; klein?: boole
   );
 }
 
-const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-/** How different two looks of a shoe are: the colour of every part compared */
-function unterschied(a: Variante, b: Variante) {
-  const farbe = ({ leder, teile }: Variante, teil: string) => rgb((leder[teile[teil]] ?? leder[0]).hex);
-  const teile = Object.keys(a.teile);
-  return teile.reduce((summe, teil) => {
-    const [x, y] = [farbe(a, teil), farbe(b, teil)];
-    return summe + Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
-  }, 0) / (teile.length || 1);
-}
-
-/** The shoe as delivered first, then the two looks that differ most (all a phone has room for), then the others */
-function ansichtenVon({ drei, varianten }: Modell) {
-  const [original, ...weitere] = varianten.filter(({ bild }) => bild);
-  if (!drei || !weitere.length) return [];
-  let bestes = { paar: weitere.slice(0, 2), wert: -1 };
-  weitere.forEach((a, i) =>
-    weitere.slice(i + 1).forEach((b) => {
-      const wert = Math.min(unterschied(original, a), unterschied(original, b), unterschied(a, b));
-      if (wert > bestes.wert) bestes = { paar: [a, b], wert };
-    })
+/** One shoe on one ground: its name, the shoe, its ready looks as round pieces of leather that dress the shoe. */
+function Karte({ modell, nr, erster, allein }: { modell: Modell; nr: number; erster?: string; allein: boolean }) {
+  const looks = useMemo(
+    () => (modell.drei ? modell.varianten.flatMap(({ id, name, bild, leder }) => (bild ? [{ id, name, bild, leder }] : [])) : []),
+    [modell]
   );
-  return [original, ...bestes.paar, ...weitere.filter((eine) => !bestes.paar.includes(eine))];
-}
-
-/** Looks under a shoe: a phone has room for three, the others for five; how many more there are stands behind them */
-const AUF_HANDY = 3;
-const HOECHSTENS = 5;
-
-function Karte({ modell, nr, gemischt }: { modell: Modell; nr: number; gemischt: boolean }) {
-  // Pointing at a look shows it big, a click keeps it
-  const ansichten = useMemo(() => ansichtenVon(modell), [modell]);
-  const original = ansichten[0]?.id;
-  const [gewaehlt, setGewaehlt] = useState(original);
+  const original = looks[0]?.id;
+  // Pointing at a look shows it, a click keeps it
+  const [behalten, setBehalten] = useState(erster ?? original);
   const [gezeigt, setGezeigt] = useState<string | null>(null);
-  // (fetched when first wanted, then it stays: changing back and forth does not flicker)
-  const [geladen, setGeladen] = useState<string[]>([]);
-  const gross = gezeigt ?? gewaehlt;
-  const lade = (id: string) => setGeladen((bisher) => (bisher.includes(id) ? bisher : [...bisher, id]));
-  const name = ansichten.find(({ id }) => id === gross && id !== original)?.name;
+  // (the other pictures are fetched when the customer comes near, then they stay: changing does not flicker)
+  const [alle, setAlle] = useState(false);
+  const [da, setDa] = useState(false);
+  const jetzt = gezeigt ?? behalten;
+  const look = looks.find(({ id }) => id === jetzt);
+  const bilder = looks.length ? looks.filter(({ id }) => alle || id === jetzt) : [{ id: undefined, bild: modell.foto }];
+  const lagen = useSchuhlagen(looks.map(({ bild }) => bild), da);
+  const gemessen = lagen.every((lage) => lage !== undefined);
+  const farben = useMemo(
+    () => (gemessen ? unterscheidbar(lagen.map((lage, i) => lage?.farben ?? { haupt: hexe(looks[i].leder), genau: hexe(looks[i].leder) })) : null),
+    // (measured once: the places themselves do not change)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [gemessen, looks]
+  );
+  const behalte = (id: string) => {
+    setAlle(true);
+    setBehalten(id);
+  };
 
   return (
-    <motion.div
-      layout
+    <motion.article
+      layout="position"
       initial={{ opacity: 0, y: 16 }}
       whileInView={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.96 }}
+      exit={{ opacity: 0 }}
       viewport={{ once: true, margin: '-30px' }}
       transition={{ duration: 0.4, delay: (nr % 3) * 0.05, ease: [0.2, 0.8, 0.2, 1] }}
-      className="group relative flex min-w-0 flex-col"
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'mouse') setAlle(true);
+      }}
+      onPointerLeave={() => setGezeigt(null)}
+      className={cn(
+        'group relative isolate flex min-w-0 flex-col overflow-hidden rounded-[20px] bg-[#f1eee9] transition-colors duration-200 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-4 has-[a:focus-visible]:outline-[#1f2421] min-[860px]:rounded-[28px] [@media(hover:hover)]:hover:bg-[#ece8e1]',
+        // (a category with one shoe: one wide place instead of a card beside two empty ones)
+        allein && 'col-span-full min-[560px]:h-105 min-[560px]:justify-between'
+      )}
     >
-      <div className="relative aspect-square w-full overflow-hidden rounded-[18px] bg-[#f3f1ed] min-[560px]:aspect-5/4 min-[560px]:rounded-[22px]">
-        {/* (the ground belongs in here: while this grows, the pictures' white only melts into what is inside) */}
-        <span className="absolute inset-0 block bg-[#f3f1ed] transition-transform duration-700 ease-out group-hover:scale-[1.03] motion-reduce:transition-none">
-          {modell.foto ? <Schuhbild url={modell.foto} sichtbar={gross === original} /> : null}
-          {ansichten.map(({ id, bild }) =>
-            bild && id !== original && geladen.includes(id) ? <Schuhbild key={id} url={bild} sichtbar={gross === id} /> : null
-          )}
-        </span>
-        {/* (only where shoes with and without 3D stand together: on every card it says nothing) */}
-        {gemischt && modell.drei ? (
-          <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-1 text-[12px] font-medium min-[560px]:top-3.5 min-[560px]:right-3.5">
-            <Rotate3d aria-hidden className="size-3.5" strokeWidth={1.9} />
-            3D live
+      <div className="px-3.5 pt-3.5 min-[860px]:px-6.5 min-[860px]:pt-6">
+        <Link
+          // (a look kept here goes along to the shoe's page)
+          href={`/${modell.id}${behalten && behalten !== original ? `?variante=${behalten}` : ''}`}
+          onClick={(event) => {
+            zurueckBei = window.scrollY;
+            // (the shoe's page starts with this very picture, it is in the browser already)
+            merkeKartenbild(modell.id, event.currentTarget.closest('article')?.querySelector<HTMLImageElement>('img[data-gross]')?.currentSrc);
+          }}
+          onPointerEnter={() => vorladen(modell)}
+          onFocus={() => vorladen(modell)}
+          onTouchStart={() => vorladen(modell)}
+          // (the whole card opens the shoe)
+          className="block cursor-pointer outline-none after:absolute after:inset-0 after:z-10"
+        >
+          <span
+            className={cn(
+              'block truncate text-[17px] leading-snug font-bold tracking-[-.012em] min-[860px]:text-[22px]',
+              allein && 'min-[560px]:text-[28px] min-[860px]:text-[34px]'
+            )}
+          >
+            {modell.name}
           </span>
-        ) : null}
+        </Link>
+        {/* (two lines kept free on phones: the shoes of a row stand on one line) */}
+        <p className="line-clamp-2 h-9 text-[13px] leading-[18px] text-[#5d635f] min-[860px]:mt-0.5 min-[860px]:line-clamp-1 min-[860px]:h-5.5 min-[860px]:text-[15px] min-[860px]:leading-[22px]">
+          {look?.name ?? (modell.drei ? 'In 3D gestalten' : 'Farben wählen')}
+        </p>
       </div>
-      {ansichten.length ? (
-        // (the looks lie over the card's link; the number behind them does not, it opens the shoe)
-        <div className="mt-2 flex items-center gap-1 min-[560px]:mt-3 min-[560px]:gap-1.5">
-          {ansichten.slice(0, HOECHSTENS).map(({ id, name, bild }, i) => (
-            <button
-              key={id}
-              type="button"
-              title={name}
-              aria-label={`${modell.name}: ${name} zeigen`}
-              aria-pressed={gewaehlt === id}
-              onPointerEnter={(event) => {
-                if (event.pointerType !== 'mouse') return;
-                lade(id);
-                setGezeigt(id);
-              }}
-              onPointerLeave={() => setGezeigt(null)}
-              onClick={() => {
-                lade(id);
-                setGewaehlt(id);
-              }}
-              className={cn(
-                'relative z-10 aspect-square w-[26%] max-w-16 cursor-pointer min-[560px]:w-[17%]',
-                'after:absolute after:inset-x-[14%] after:bottom-0 after:h-0.5 after:rounded-full after:bg-[#1f2421] after:transition-[opacity,scale] after:duration-200',
-                gross === id ? 'after:scale-x-100 after:opacity-100' : 'after:scale-x-50 after:opacity-0',
-                i >= AUF_HANDY && 'max-[559px]:hidden'
-              )}
-            >
-              {/* (the page's own ground: the picture's white melts into it) */}
-              <span className="absolute inset-0 block overflow-hidden bg-[#fbfaf8]">
-                <Schuhbild url={bild!} klein />
-              </span>
-            </button>
-          ))}
-          {[
-            { mehr: ansichten.length - AUF_HANDY, wo: 'min-[560px]:hidden' },
-            { mehr: ansichten.length - HOECHSTENS, wo: 'max-[559px]:hidden' },
-          ].map(({ mehr, wo }) =>
-            mehr > 0 ? (
-              <span key={wo} className={cn('px-1 text-[13px] text-[#6b706c] tabular-nums', wo)}>
-                +{mehr}
-              </span>
-            ) : null
-          )}
-        </div>
-      ) : null}
-      <Link
-        // (a look kept here goes along to the shoe's page)
-        href={`/${modell.id}${gewaehlt && gewaehlt !== original ? `?variante=${gewaehlt}` : ''}`}
-        onClick={(event) => {
-          zurueckBei = window.scrollY;
-          // (the shoe's page starts with this very picture, it is in the browser already)
-          merkeKartenbild(modell.id, event.currentTarget.parentElement?.querySelector<HTMLImageElement>('img[data-gross]')?.currentSrc);
-        }}
-        onPointerEnter={() => vorladen(modell)}
-        onFocus={() => vorladen(modell)}
-        onTouchStart={() => vorladen(modell)}
-        // (the whole card opens the shoe)
-        className="mt-2.5 flex cursor-pointer items-end justify-between gap-3 rounded-[22px] after:absolute after:inset-0 after:rounded-[22px] min-[560px]:mt-3.5"
+
+      <div
+        style={{ aspectRatio: 1 / HOECHSTER }}
+        className={cn(
+          'pointer-events-none relative mt-2.5 w-full min-[860px]:mt-3',
+          allein && 'max-[559px]:mx-auto max-[559px]:max-w-80 min-[560px]:absolute min-[560px]:right-[7%] min-[560px]:bottom-12 min-[560px]:mt-0 min-[560px]:w-[min(52%,440px)]'
+        )}
       >
-        <span className="min-w-0">
-          <span className="block truncate text-[16px] leading-tight font-semibold min-[560px]:text-[19px]">{modell.name}</span>
-          <span className="mt-1 block truncate text-[13px] leading-snug text-[#6b706c] min-[560px]:text-[14.5px]">
-            {name ?? (ansichten.length ? `${modell.kategorie} · ${ansichten.length} Designs` : `${modell.kategorie} · Farben wählen`)}
-          </span>
-        </span>
+        {bilder.map(({ id, bild }) =>
+          bild ? <Schuhbild key={bild} url={bild} sichtbar={id === jetzt} onDa={id === jetzt ? () => setDa(true) : undefined} /> : null
+        )}
+      </div>
+
+      <div className="flex h-13 items-center justify-between px-2 min-[860px]:mt-3 min-[860px]:h-19 min-[860px]:pr-5 min-[860px]:pl-6.5">
+        {looks.length > 1 ? (
+          <Farbwahl
+            name={modell.name}
+            looks={looks}
+            farben={farben}
+            jetzt={jetzt}
+            behalten={behalten}
+            onZeigen={setGezeigt}
+            onBehalten={behalte}
+          />
+        ) : (
+          <span />
+        )}
         <span
           aria-hidden
-          className="flex flex-none items-center gap-1.5 text-[14.5px] font-medium text-[#1f2421] max-[559px]:hidden"
+          className="flex h-11 flex-none items-center rounded-full border border-[#1f2421]/15 px-3 text-[15px] font-medium transition-colors duration-200 group-has-[[role=radio]:hover]:border-[#1f2421]/15! group-has-[[role=radio]:hover]:bg-transparent! group-has-[[role=radio]:hover]:text-[#1f2421]! max-[859px]:hidden [@media(hover:hover)]:group-hover:border-[#1f2421] [@media(hover:hover)]:group-hover:bg-[#1f2421] [@media(hover:hover)]:group-hover:text-white"
         >
-          {modell.drei ? 'In 3D gestalten' : 'Ansehen'}
-          <ArrowRight className="size-4 transition-transform duration-300 group-hover:translate-x-1" strokeWidth={1.8} />
+          {looks.length < 6 ? (
+            <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-[max-width,opacity,margin] duration-300 group-has-[[role=radio]:hover]:mx-0! group-has-[[role=radio]:hover]:max-w-0! group-has-[[role=radio]:hover]:opacity-0! [@media(hover:hover)]:group-hover:mr-1.5 [@media(hover:hover)]:group-hover:ml-1.5 [@media(hover:hover)]:group-hover:max-w-24 [@media(hover:hover)]:group-hover:opacity-100">
+              Gestalten
+            </span>
+          ) : null}
+          <ArrowRight className="size-4.5" strokeWidth={1.7} />
         </span>
-      </Link>
-    </motion.div>
+      </div>
+    </motion.article>
+  );
+}
+
+const hexe = (leder: { hex: string }[]) => leder.map(({ hex }) => hex);
+
+/** The ready looks of a shoe as round pieces of its leathers, like in the opening above */
+function Farbwahl({
+  name,
+  looks,
+  farben,
+  jetzt,
+  behalten,
+  onZeigen,
+  onBehalten,
+}: {
+  name: string;
+  looks: { id: string; name: string }[];
+  farben: string[][] | null;
+  jetzt: string | undefined;
+  behalten: string | undefined;
+  onZeigen: (id: string | null) => void;
+  onBehalten: (id: string) => void;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={`Farben für ${name}`}
+      // (more looks than fit on a phone: the row slides)
+      className="relative z-20 flex max-w-full overflow-x-auto [scrollbar-width:none] max-[859px]:w-full min-[860px]:-ml-1.5 [&::-webkit-scrollbar]:hidden"
+      onKeyDown={(event) => {
+        const schritt = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+        if (!schritt) return;
+        event.preventDefault();
+        const nr = (looks.findIndex(({ id }) => id === behalten) + schritt + looks.length) % looks.length;
+        onBehalten(looks[nr].id);
+        (event.currentTarget.children[nr] as HTMLElement).focus();
+      }}
+    >
+      {looks.map(({ id, name: look }, i) => (
+        <button
+          key={id}
+          type="button"
+          role="radio"
+          aria-checked={id === behalten}
+          aria-label={look}
+          title={look}
+          tabIndex={id === behalten ? 0 : -1}
+          onPointerEnter={(event) => {
+            if (event.pointerType === 'mouse') onZeigen(id);
+          }}
+          onPointerLeave={() => onZeigen(null)}
+          onClick={() => onBehalten(id)}
+          className="grid h-12 min-w-7.5 flex-1 cursor-pointer place-items-center outline-none min-[860px]:w-10 min-[860px]:flex-none [&:focus-visible>span]:outline-2 [&:focus-visible>span]:outline-offset-2 [&:focus-visible>span]:outline-[#1f2421]"
+        >
+          <span
+            className={cn(
+              'grid size-7.5 place-items-center rounded-full border-2 transition-colors duration-150 min-[860px]:size-9',
+              id === jetzt ? 'border-[#1f2421]' : id === behalten ? 'border-[#1f2421]/25' : 'border-transparent'
+            )}
+          >
+            <span
+              className="size-5.5 rounded-full shadow-[inset_0_0_0_1px_rgba(31,36,33,.16)] transition-opacity duration-300 min-[860px]:size-7"
+              style={farben ? { background: lederstueck(farben[i]) } : { opacity: 0.25 }}
+            />
+          </span>
+        </button>
+      ))}
+    </div>
   );
 }

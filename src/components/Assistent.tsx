@@ -105,6 +105,14 @@ export function Orb({ groesse = 36, aktiv = false, className }: { groesse?: numb
 }
 
 function Starter({ weiter }: { weiter: boolean }) {
+  // (further down only the round sign stays: the words would cover the shoes)
+  const [unterwegs, setUnterwegs] = useState(false);
+  useEffect(() => {
+    const pruefe = () => setUnterwegs(window.scrollY > 240);
+    pruefe();
+    window.addEventListener('scroll', pruefe, { passive: true });
+    return () => window.removeEventListener('scroll', pruefe);
+  }, []);
   return (
     <motion.button
       type="button"
@@ -115,10 +123,14 @@ function Starter({ weiter }: { weiter: boolean }) {
       transition={FEDER}
       whileHover={{ y: -2 }}
       whileTap={{ scale: 0.97 }}
-      className="fixed right-5 bottom-5 z-40 flex cursor-pointer items-center gap-3 rounded-full bg-white py-2 pr-5 pl-2 text-[15.5px] font-medium text-[#1f2421] shadow-[0_2px_6px_rgba(0,0,0,.06),0_14px_36px_rgba(31,36,33,.16)] max-[560px]:right-3 max-[560px]:bottom-3"
+      aria-label={weiter ? 'Weiter mit deinem Assistenten' : 'Frag deinen Schuh-Assistenten'}
+      className={cn(
+        'fixed right-5 bottom-5 z-40 flex cursor-pointer items-center gap-3 rounded-full bg-white py-2 pr-5 pl-2 text-[15.5px] font-medium text-[#1f2421] shadow-[0_2px_6px_rgba(0,0,0,.06),0_14px_36px_rgba(31,36,33,.16)] max-[560px]:right-3 max-[560px]:bottom-3',
+        unterwegs && 'p-2'
+      )}
     >
       <Orb groesse={40} />
-      {weiter ? 'Weiter mit deinem Assistenten' : 'Frag deinen Schuh-Assistenten'}
+      <span className={cn(unterwegs && 'hidden')}>{weiter ? 'Weiter mit deinem Assistenten' : 'Frag deinen Schuh-Assistenten'}</span>
     </motion.button>
   );
 }

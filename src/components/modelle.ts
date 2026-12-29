@@ -58,8 +58,6 @@ export interface Modell {
   text: string;
   /** „Damen“, „Herren“; both for unisex shoes */
   geschlecht: string[];
-  /** Only for sorting: customers see no prices */
-  preis: number | null;
   /** The catalogue photo ('' where there is none) */
   foto: string;
   klett: boolean;
@@ -94,7 +92,6 @@ export interface SammlungSchuh {
   name: string;
   catagoary: string | null;
   gender: string | null;
-  price: number | null;
   description: string | null;
   verschlussart: string | null;
   image: string | null;
@@ -199,7 +196,6 @@ export function ausSammlung(roh: SammlungSchuh): Modell {
     kategorie,
     text: roh.description?.trim() ?? '',
     geschlecht: geschlechter(roh.gender),
-    preis: Number(roh.price) || null,
   };
   const klettLaut = /klett|velcro/i.test(roh.verschlussart ?? '');
   const config = roh.three_d_model_config;
