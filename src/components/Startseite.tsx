@@ -472,7 +472,11 @@ function Karte({ modell, nr }: { modell: Modell; nr: number }) {
               alt=""
               loading="lazy"
               decoding="async"
-              className="absolute inset-[8%] size-[84%] object-contain mix-blend-multiply transition-transform duration-500 group-hover:scale-[1.04]"
+              className={cn(
+                'absolute object-contain mix-blend-multiply transition-transform duration-500 group-hover:scale-[1.04]',
+                // (the configurator's pictures are cut close to the shoe: room for the badge over it)
+                modell.drei ? 'inset-x-[11%] top-[32%] h-[63%] w-[78%] min-[560px]:top-[20%] min-[560px]:h-[74%]' : 'inset-[8%] size-[84%]'
+              )}
             />
           ) : null}
           {modell.drei ? (
