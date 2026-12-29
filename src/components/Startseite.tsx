@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from '@/lib/router';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowDown, ArrowRight, MessageCircle, Palette, Ruler, Rotate3d } from 'lucide-react';
+import { ArrowRight, Footprints, Layers, Palette, Ruler, Rotate3d, SlidersHorizontal, SwatchBook } from 'lucide-react';
 import { useColorCard } from '@/lib/farbkarte';
 import { cn } from '@/lib/utils';
-import { AssistentEingabe, Schimmer } from './Assistent';
-import { Schalter, Textknopf } from './bausteine';
-import { lederName, merkeKarte } from './farben';
-import { BEIDE, FOTO_KARTE, fotoQuelle, merkeKartenbild, seitenfotoVorladen, type Modell } from './modelle';
+import { Schimmer } from './Assistent';
+import { KNOPF, Schalter, TEXTKNOPF, Textknopf } from './bausteine';
+import { merkeKarte } from './farben';
+import { BEIDE, FOTO_KARTE, FOTO_SEITE, fotoQuelle, merkeKartenbild, seitenfotoVorladen, type Modell } from './modelle';
 import { usePartner } from './partner';
 import { useSeitentitel } from './seitentitel';
 import MeineEntwuerfe from './MeineEntwuerfe';
@@ -20,9 +20,22 @@ const KATEGORIEN = ['Sneaker', 'Knöchelhoch', 'Halbschuhe', 'Sandalen'];
 const WECHSEL_MS = 3200;
 
 const ABLAUF = [
-  { Zeichen: MessageCircle, titel: 'Sag, was du suchst', text: 'Dein Assistent sucht dir die passenden Modelle aus.' },
-  { Zeichen: Palette, titel: 'Gestalte ihn live', text: 'Leder und Farben am Schuh, jede Änderung sofort sichtbar.' },
-  { Zeichen: Ruler, titel: 'Nach Maß gefertigt', text: 'Dein Techniker nimmt Maß und plant den Aufbau mit dir.' },
+  { Zeichen: Footprints, titel: 'Modell wählen', text: 'Such dir deinen Schuh aus der Kollektion aus.' },
+  { Zeichen: Palette, titel: 'Leder und Farben gestalten', text: 'Live am Schuh, jede Änderung sofort sichtbar.' },
+  {
+    Zeichen: Ruler,
+    titel: 'Nach Maß gefertigt',
+    text: 'Aus italienischem Leder, direkt aus Italien. Dein Techniker nimmt Maß und plant den Aufbau mit dir.',
+  },
+];
+
+/** What the customer puts together in the configurator, named in the opening */
+const MOEGLICHKEITEN = [
+  { Zeichen: SwatchBook, text: 'Leder' },
+  { Zeichen: Palette, text: 'Farben' },
+  { Zeichen: SlidersHorizontal, text: 'Senkel & Nähte' },
+  { Zeichen: Layers, text: 'Boden' },
+  { Zeichen: Footprints, text: 'Laufsohle' },
 ];
 
 type Sortierung = 'beliebt' | 'name' | 'preis';
@@ -57,7 +70,7 @@ function zurueckNach(y: number) {
   requestAnimationFrame(schritt);
 }
 
-/** The customer's start page: the partner's name, the assistant's question, the shoe of the day, the collection. */
+/** The customer's start page: the partner's name, the way into designing a shoe yourself, the collection. */
 export default function Startseite() {
   useSeitentitel('Dein Maßschuh');
   const partner = usePartner();
@@ -119,7 +132,7 @@ export default function Startseite() {
 
       <MeineEntwuerfe modelle={kollektion.modelle} className={SPALTE} />
 
-      <Auftakt modelle={kollektion.modelle} />
+      <Auftakt modelle={kollektion.modelle} fertig={kollektion.fertig} />
 
       <section className={cn(SPALTE, 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-3.5 py-10')}>
         {ABLAUF.map(({ Zeichen, titel, text }, i) => (
@@ -154,21 +167,31 @@ export default function Startseite() {
   );
 }
 
-/** The shoe of the page's opening, as the partner wants it; another 3D shoe only while it has no 3D model */
-const AUFTAKT_SCHUH = 'asti';
+const AUFTAKT_ANZAHL = 5;
+/** Not in the opening: its picture stood there (and in the partner's catalogue) for too long, the client wants others */
+const NICHT_IM_AUFTAKT = 'asti';
 
-/** The opening: the question to the assistant on the left, Asti changing its designs by itself on the right. */
-function Auftakt({ modelle }: { modelle: Modell[] }) {
-  const schuh =
-    modelle.find(({ drei, name }) => drei && name.trim().toLowerCase() === AUFTAKT_SCHUH) ?? modelle.find(({ drei }) => drei);
-  const anzahl = schuh?.varianten.length ?? 0;
+/** The shoes of the opening: 3D shoes with a real catalogue photo, first one of every category, then the next ones */
+function auftaktSchuhe(modelle: Modell[]): Modell[] {
+  const alle = modelle.filter(
+    ({ drei, foto, name }) => drei && foto && foto !== drei.poster && name.trim().toLowerCase() !== NICHT_IM_AUFTAKT
+  );
+  const erste = alle.filter(({ kategorie }, i) => alle.findIndex((modell) => modell.kategorie === kategorie) === i);
+  return [...erste, ...alle.filter((modell) => !erste.includes(modell))].slice(0, AUFTAKT_ANZAHL);
+}
+
+/** The opening: design your shoe yourself on the left, different shoes of the collection taking turns on the right. */
+function Auftakt({ modelle, fertig }: { modelle: Modell[]; fertig: boolean }) {
+  const schuhe = useMemo(() => auftaktSchuhe(modelle), [modelle]);
+  const anzahl = schuhe.length;
   const [nr, setNr] = useState(0);
   useEffect(() => {
     if (anzahl < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const timer = window.setInterval(() => setNr((n) => (n + 1) % anzahl), WECHSEL_MS);
     return () => window.clearInterval(timer);
   }, [anzahl]);
-  const variante = schuh?.varianten[nr % anzahl];
+  const dran = anzahl ? nr % anzahl : 0;
+  const schuh = schuhe[dran];
 
   const { colors } = useColorCard('ledertypen');
   merkeKarte(colors);
@@ -186,33 +209,34 @@ function Auftakt({ modelle }: { modelle: Modell[] }) {
           transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}
           className="flex max-w-[580px] flex-col gap-5"
         >
-          <span className="inline-flex items-center gap-2 self-start rounded-full bg-white/80 px-3.5 py-1.5 text-[13.5px] font-medium text-[#3d423f]">
-            <span aria-hidden className="size-2 rounded-full bg-[#2f6b4a] shadow-[0_0_0_3px_rgba(47,107,74,.18)]" />
-            Dein persönlicher Schuh-Assistent
-          </span>
-          <h1 className="text-[clamp(34px,4vw,54px)] leading-[1.06] font-semibold tracking-[-.02em]">Finde deinen Maßschuh.</h1>
+          <h1 className="text-[clamp(34px,4vw,54px)] leading-[1.06] font-semibold tracking-[-.02em]">
+            Konfiguriere deinen Maßschuh.
+          </h1>
           <p className="text-[clamp(17px,1.5vw,20px)] leading-normal text-[#4b504c]">
-            Sag einfach in deinen Worten, was du suchst. Ich suche dir die passenden Schuhe aus und gestalte sie mit dir –
-            Schritt für Schritt, bis zum Techniker.
+            Leder, Farbe, Sohle. Alles so, wie du ihn haben willst. Und du siehst ihn, bevor er für deinen Fuß gefertigt
+            wird.
           </p>
-          <AssistentEingabe />
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <ul className="flex flex-wrap gap-x-4 gap-y-2.5" aria-label="Das stellst du selbst zusammen">
+            {MOEGLICHKEITEN.map(({ Zeichen, text }) => (
+              <li key={text} className="inline-flex items-center gap-1.5 text-[15.5px] text-[#3d423f]">
+                <Zeichen aria-hidden className="size-4.5" strokeWidth={1.8} />
+                {text}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
             <a
               href="#kollektion"
               onClick={(event) => {
                 event.preventDefault();
                 zurKollektion();
               }}
-              className="inline-flex min-h-11 items-center gap-2 rounded-full px-3.5 text-[15.5px] transition-colors hover:bg-black/[.05]"
+              className={KNOPF}
             >
-              <ArrowDown aria-hidden className="size-4.5" strokeWidth={1.8} />
-              Selbst in der Kollektion stöbern
+              Zur Kollektion
             </a>
-            {schuh && variante ? (
-              <Link
-                href={`/${schuh.id}/gestalten?variante=${variante.id}`}
-                className="group inline-flex min-h-11 items-center gap-2 rounded-full px-3.5 text-[15.5px] transition-colors hover:bg-black/[.05]"
-              >
+            {schuh ? (
+              <Link href={`/${schuh.id}/gestalten`} className={cn(TEXTKNOPF, 'group')}>
                 <Rotate3d aria-hidden className="size-4.5" strokeWidth={1.8} />
                 {schuh.name} jetzt live gestalten
                 <ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-0.5" strokeWidth={1.8} />
@@ -220,57 +244,35 @@ function Auftakt({ modelle }: { modelle: Modell[] }) {
             ) : null}
           </div>
         </motion.div>
-        <div>
-          <div className="relative aspect-480/302">
-            {schuh ? (
-              schuh.varianten.map(({ id, name, bild }, i) => (
-                <img
-                  key={id}
-                  src={bild ?? schuh.foto}
-                  alt={i === nr ? `${schuh.name} in ${name}` : ''}
-                  className={cn(
-                    'absolute inset-0 size-full object-contain mix-blend-multiply transition-[opacity,transform] duration-900 ease-out',
-                    i === nr ? 'scale-100 opacity-100' : 'scale-[.97] opacity-0'
-                  )}
-                />
-              ))
-            ) : (
-              <Schimmer className="absolute inset-[12%] rounded-[28px]" />
-            )}
+        {anzahl || !fertig ? (
+          <div>
+            <div className="relative aspect-4/3">
+              {anzahl ? (
+                schuhe.map(({ id, name, foto }, i) => (
+                  <img
+                    key={id}
+                    {...fotoQuelle(foto, FOTO_SEITE)}
+                    alt={i === dran ? name : ''}
+                    fetchPriority={i ? 'low' : 'high'}
+                    className={cn(
+                      'absolute inset-0 size-full object-contain mix-blend-multiply transition-[opacity,transform] duration-900 ease-out',
+                      i === dran ? 'scale-100 opacity-100' : 'scale-[.97] opacity-0'
+                    )}
+                  />
+                ))
+              ) : (
+                <Schimmer className="absolute inset-[12%] rounded-[28px]" />
+              )}
+            </div>
+            <p className="mt-3 min-h-6 text-center text-[15px]">
+              {schuh ? (
+                <>
+                  <b className="font-semibold">{schuh.name}</b> · {schuh.kategorie}
+                </>
+              ) : null}
+            </p>
           </div>
-          {/* all captions lie in one cell: the longest one sets the height, so the section never jumps */}
-          <div className="mt-2 grid min-h-17">
-            {schuh?.varianten.map(({ id, name, leder }, i) => (
-              <div
-                key={id}
-                aria-hidden={i !== nr}
-                className={cn(
-                  'col-start-1 row-start-1 flex flex-col items-center gap-2 text-center transition-opacity duration-500',
-                  i !== nr && 'invisible opacity-0'
-                )}
-              >
-                <span className="text-[15px]">
-                  {schuh.name} · <b className="font-semibold">{name}</b>
-                </span>
-                <span className="flex flex-wrap justify-center gap-1.5">
-                  {leder.map((stueck) => (
-                    <span
-                      key={lederName(stueck)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-white/80 py-0.5 pr-2.5 pl-1 text-[12.5px] text-[#4b504c]"
-                    >
-                      <span
-                        aria-hidden
-                        className="size-3.5 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.15)]"
-                        style={{ background: stueck.hex }}
-                      />
-                      {lederName(stueck)}
-                    </span>
-                  ))}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
+        ) : null}
       </div>
       <div className="mx-auto mt-3 flex h-2 w-[min(100%,560px)] overflow-hidden rounded-full" aria-hidden>
         {band.map((hex) => (

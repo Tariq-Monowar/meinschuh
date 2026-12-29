@@ -4,7 +4,6 @@ import { AnimatePresence, motion, useDragControls, type Transition } from 'motio
 import { ArrowLeft, ArrowRight, ArrowUp, Check, Loader2, Mic, RotateCcw, Sparkles, Undo2, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
-  SUCH_BEISPIELE,
   ankommen,
   fragen,
   gestaltenUrl,
@@ -545,7 +544,7 @@ function Zuhoeren({ stimme }: { stimme: StimmGriff }) {
 }
 
 /** Microphone: a tap starts; while listening one button, „Fertig“, sends what was said */
-function MikroKnoepfe({ stimme, groesse }: { stimme: StimmGriff; groesse: string }) {
+function MikroKnopf({ stimme }: { stimme: StimmGriff }) {
   const { kann, zustand, start, stop } = stimme;
   if (!kann) return null;
   if (zustand === 'aus') {
@@ -555,7 +554,7 @@ function MikroKnoepfe({ stimme, groesse }: { stimme: StimmGriff; groesse: string
         onClick={start}
         aria-label="Sprechen statt schreiben"
         title="Sprechen statt schreiben"
-        className={cn('grid flex-none cursor-pointer place-items-center rounded-full text-[#3d423f] transition-colors hover:bg-black/[.05]', groesse)}
+        className="grid size-10.5 flex-none cursor-pointer place-items-center rounded-full text-[#3d423f] transition-colors hover:bg-black/[.05]"
       >
         <Mic className="size-5" strokeWidth={1.8} />
       </button>
@@ -568,10 +567,7 @@ function MikroKnoepfe({ stimme, groesse }: { stimme: StimmGriff; groesse: string
       onClick={stop}
       disabled={schreibt}
       aria-label="Fertig gesprochen"
-      className={cn(
-        'relative inline-flex flex-none cursor-pointer items-center gap-2 rounded-full bg-[#1f2421] px-4.5 text-[15px] font-medium text-white disabled:cursor-wait',
-        groesse === 'size-12' ? 'h-12' : 'h-10.5'
-      )}
+      className="relative inline-flex h-10.5 flex-none cursor-pointer items-center gap-2 rounded-full bg-[#1f2421] px-4.5 text-[15px] font-medium text-white disabled:cursor-wait"
     >
       {schreibt ? null : (
         <motion.span
@@ -668,7 +664,7 @@ function Eingabe() {
             className="min-h-10.5 flex-1 resize-none bg-transparent py-2.5 text-[16px] leading-snug outline-none placeholder:text-[#8a8e8a]"
           />
         )}
-        <MikroKnoepfe stimme={stimme} groesse="size-10.5" />
+        <MikroKnopf stimme={stimme} />
         {mikro ? null : (
           <button
             type="submit"
@@ -681,82 +677,6 @@ function Eingabe() {
         )}
       </form>
       <StimmHinweis text={stimme.fehler} />
-    </div>
-  );
-}
-
-/** The big question of the start page: write or speak, or tap an example – the assistant opens with the answer. */
-export function AssistentEingabe() {
-  const { laeuft } = useAssistent();
-  const [text, setText] = useState('');
-  const senden = (wunsch: string) => {
-    if (!wunsch.trim() || laeuft) return;
-    void fragen(wunsch);
-    setText('');
-  };
-  const stimme = useStimme((gesagt) => (laeuft ? setText(gesagt) : senden(gesagt)));
-  const mikro = stimme.zustand !== 'aus';
-
-  return (
-    <div className="flex flex-col gap-3.5">
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          senden(text);
-        }}
-        className={cn(
-          'flex items-center gap-1.5 rounded-full border bg-white p-1.5 pl-2 shadow-[0_2px_6px_rgba(0,0,0,.04),0_16px_40px_rgba(31,36,33,.09)] transition-[border-color,box-shadow] duration-200 focus-within:border-[#1f2421] focus-within:shadow-[0_0_0_5px_rgba(31,36,33,.06),0_16px_40px_rgba(31,36,33,.1)]',
-          mikro ? 'border-[#1f2421]' : 'border-[#e3dfd7]'
-        )}
-      >
-        <Orb groesse={44} aktiv={Boolean(laeuft)} />
-        <label htmlFor="assistent-wunsch" className="sr-only">
-          Welchen Schuh suchst du?
-        </label>
-        {mikro ? (
-          <span className="flex min-w-0 flex-1 px-2">
-            <Zuhoeren stimme={stimme} />
-          </span>
-        ) : (
-          <input
-            id="assistent-wunsch"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder="Was für einen Schuh suchst du?"
-            autoComplete="off"
-            enterKeyHint="send"
-            className="min-h-12 min-w-0 flex-1 bg-transparent px-2 text-[17px] outline-none placeholder:text-[#8a8e8a]"
-          />
-        )}
-        <MikroKnoepfe stimme={stimme} groesse="size-12" />
-        {mikro ? null : (
-          <button
-            type="submit"
-            disabled={!text.trim() || Boolean(laeuft)}
-            className="inline-flex min-h-12 flex-none cursor-pointer items-center gap-2 rounded-full bg-[#1f2421] px-5.5 text-[16px] font-medium text-white transition-[background-color,transform] duration-200 hover:bg-[#3a403c] active:scale-[.97] disabled:cursor-not-allowed disabled:bg-[#cfccc6] max-[420px]:px-4"
-          >
-            Finden
-          </button>
-        )}
-      </form>
-      <StimmHinweis text={stimme.fehler} />
-      <div className="flex flex-wrap gap-2" aria-label="Beispiele">
-        {SUCH_BEISPIELE.map((beispiel, i) => (
-          <motion.button
-            key={beispiel}
-            type="button"
-            disabled={Boolean(laeuft)}
-            onClick={() => senden(beispiel)}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ ...SANFT, delay: 0.2 + i * 0.06 }}
-            whileTap={{ scale: 0.96 }}
-            className="min-h-10 cursor-pointer rounded-full border border-[#dcd8cf] bg-white/75 px-4 text-[15px] text-[#1f2421] backdrop-blur transition-colors hover:border-[#1f2421] hover:bg-white disabled:cursor-wait disabled:opacity-50"
-          >
-            {beispiel}
-          </motion.button>
-        ))}
-      </div>
     </div>
   );
 }

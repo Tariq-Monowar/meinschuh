@@ -88,7 +88,6 @@ export const SUCH_BEISPIELE = [
   'Mit Klett, leicht anzuziehen',
   'Warm für den Winter',
   'Elegant fürs Büro',
-  'Für meine Mutter, geschwollene Füße',
 ];
 
 const SPEICHER = 'kundenkonfigurator-assistent-v1';
