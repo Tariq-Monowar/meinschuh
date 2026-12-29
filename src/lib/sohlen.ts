@@ -27,7 +27,7 @@ export type Sohlengruppe = 'platte' | 'laufsohle' | 'absatz';
 /**
  * Laufsohlen that exist as a 3D model: catalogue title → id of the tread. Those of the group `absatz` bring a heel of
  * their own: the catalogue's Stärke is that heel, `vorn` what the sole measures at the front (Newflex: its description;
- * Roccia 1136: the 3D configurator's value, the catalogue has none).
+ * Roccia 1136: 8 mm in the partner's older sole list and at the dealers, with the same 24.5 mm heel).
  */
 const LAUFSOHLEN: { art: OutsoleId; gruppe: Sohlengruppe; label: string; title: RegExp; vorn?: number }[] = [
   { art: 'astro-star', gruppe: 'platte', label: 'NORA Astro Star', title: /astro\s*star/i },
