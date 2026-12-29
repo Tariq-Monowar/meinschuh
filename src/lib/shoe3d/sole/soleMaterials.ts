@@ -11,14 +11,14 @@ const MM = 0.0076;
 interface Sheet {
   width: number;
   height: number;
-  /** A drawn picture repeats as it is; a photo is tiled mirrored, so its edges meet. */
+  /** The picture is one exact repeat of the sheet; any other is tiled mirrored, so its edges meet. */
   seamless?: true;
 }
 const TREADS: Record<OutsoleId, Sheet | null> = {
   'astro-star': { width: 56, height: 48.49, seamless: true },
   'safe-walking-7120': { width: 48, height: 41.56, seamless: true },
-  trekking: { width: 76, height: 56.7 },
-  netzprofil: { width: 90, height: 67.5 },
+  trekking: { width: 48.36, height: 45.95, seamless: true },
+  netzprofil: { width: 33.36, height: 35.26, seamless: true },
   'zeus-su621': null,
   friedrich: null,
   zegama: null,
@@ -30,11 +30,17 @@ const TREADS: Record<OutsoleId, Sheet | null> = {
   'eton-2055': null,
 };
 
-/** Pictures rendered from the tread's real geometry (scripts/); the others are the catalogue's photos (Zegama: its badge cleaned). */
+/**
+ * Pictures rendered from the tread's real geometry (scripts/); trekking and netzprofil are one exact
+ * repeat cut from the catalogue's photo; the others are that photo.
+ */
 const VERSION: Partial<Record<OutsoleId, number>> = {
   'astro-star': 2,
   'safe-walking-7120': 2,
-  zegama: 2,
+  zegama: 3,
+  'jumping-519': 3,
+  trekking: 2,
+  netzprofil: 2,
   'roccia-newflex': 2,
   'roccia-1136': 2,
   'roccia-1136-caramel': 2,
