@@ -263,14 +263,18 @@ export function ausSammlung(roh: SammlungSchuh): Modell {
  */
 const BILDSERVER = import.meta.env.VITE_IMAGE_SERVER;
 const BREITEN = [384, 640, 828, 1080];
+const verkleinert = (url: string) => Boolean(BILDSERVER) && url.startsWith('https://feetf1rst.s3.');
+/** One picture at one width (the image server knows 16, 32, 48, 64, 96, 128, 256, 384, 640 …) */
+export const bildserver = (url: string, breite: number) =>
+  verkleinert(url) ? `${BILDSERVER}/_next/image?url=${encodeURIComponent(url)}&w=${breite}&q=75` : url;
 export function fotoQuelle(url: string, sizes: string) {
-  if (!BILDSERVER || !url.startsWith('https://feetf1rst.s3.')) return { src: url };
-  const bei = (breite: number) => `${BILDSERVER}/_next/image?url=${encodeURIComponent(url)}&w=${breite}&q=75`;
+  if (!verkleinert(url)) return { src: url };
+  const bei = (breite: number) => bildserver(url, breite);
   return { src: bei(640), srcSet: BREITEN.map((breite) => `${bei(breite)} ${breite}w`).join(', '), sizes };
 }
 
 /** How wide the photo is on a card of the start page and on the shoe's own page */
-export const FOTO_KARTE = '(max-width: 559px) 50vw, 300px';
+export const FOTO_KARTE = '(max-width: 559px) 50vw, 400px';
 export const FOTO_SEITE = '(max-width: 919px) 92vw, min(46vw, 760px)';
 
 /** The photo a card showed, by shoe: the shoe's page shows it at once (it is in the browser already) until its big one is there */

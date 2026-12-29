@@ -7,16 +7,19 @@ import { cn } from '@/lib/utils';
 import { Schimmer } from './Assistent';
 import { KNOPF, Lederstueck, Schalter, TEXTKNOPF, Textknopf } from './bausteine';
 import { lederName, merkeKarte } from './farben';
-import { BEIDE, FOTO_KARTE, fotoQuelle, merkeKartenbild, seitenfotoVorladen, type Modell } from './modelle';
+import { BEIDE, bildserver, FOTO_KARTE, fotoQuelle, merkeKartenbild, seitenfotoVorladen, type Modell } from './modelle';
 import { usePartner } from './partner';
 import { useSeitentitel } from './seitentitel';
 import MeineEntwuerfe from './MeineEntwuerfe';
+import { gleichGross, useSchuhlage } from './schuhlage';
 import { useKollektion } from './useKollektion';
 
 type Kollektion = ReturnType<typeof useKollektion>;
 
 const SPALTE = 'mx-auto w-full max-w-[1280px] px-[max(4vw,16px)]';
 const KATEGORIEN = ['Sneaker', 'Knöchelhoch', 'Halbschuhe', 'Sandalen'];
+/** Three big shoes in a row; phones two */
+const REIHE = 'grid grid-cols-2 gap-x-3 gap-y-8 min-[560px]:gap-x-5 min-[860px]:grid-cols-3 min-[860px]:gap-x-6 min-[860px]:gap-y-12';
 const WECHSEL_MS = 4200;
 
 const ABLAUF = [
@@ -340,6 +343,14 @@ function Kollektion({
     return passend;
   }, [modelle, wer, kategorie, nur3d, sortierung]);
 
+  /** The whole collection stands category by category; a list sorted by name or price stays one list */
+  const gruppen = useMemo(() => {
+    if (kategorie !== 'Alle' || sortierung !== 'beliebt') return [{ name: '', schuhe: liste }];
+    return [...new Set([...KATEGORIEN, ...liste.map((modell) => modell.kategorie)])]
+      .map((name) => ({ name, schuhe: liste.filter((modell) => modell.kategorie === name) }))
+      .filter(({ schuhe }) => schuhe.length);
+  }, [liste, kategorie, sortierung]);
+
   return (
     <section id="kollektion" className={cn(SPALTE, 'scroll-mt-20 pt-4 pb-5')}>
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
@@ -395,23 +406,34 @@ function Kollektion({
           </label>
         </div>
       </div>
-      {/* phones: two shoes side by side, the list is half as long to scroll */}
-      <div className="grid grid-cols-2 gap-x-3 gap-y-7 pt-6 min-[560px]:grid-cols-[repeat(auto-fill,minmax(min(100%,260px),1fr))] min-[560px]:gap-x-5 min-[560px]:gap-y-9">
-        <AnimatePresence initial={false}>
-          {liste.map((modell, i) => (
-            <Karte key={modell.id} modell={modell} nr={i} />
+      {gruppen.map(({ name, schuhe }) => (
+        <div key={name} className="pt-6 pb-4 min-[860px]:pt-8">
+          {name ? (
+            <h3 className="mb-4 flex items-baseline gap-2.5 text-[20px] font-semibold min-[860px]:mb-5 min-[860px]:text-[24px]">
+              {name}
+              <span className="text-[15px] font-normal text-[#6b706c]">{schuhe.length}</span>
+            </h3>
+          ) : null}
+          <div className={REIHE}>
+            <AnimatePresence initial={false}>
+              {schuhe.map((modell, i) => (
+                <Karte key={modell.id} modell={modell} nr={i} />
+              ))}
+            </AnimatePresence>
+          </div>
+        </div>
+      ))}
+      {/* (first visit: the cards' places until the collection is there) */}
+      {modelle.length || fertig ? null : (
+        <div className={cn(REIHE, 'pt-6')} aria-hidden>
+          {Array.from({ length: 6 }, (_, i) => (
+            <span key={i} className="flex flex-col items-center gap-3">
+              <Schimmer className="aspect-square w-full rounded-[24px] min-[560px]:aspect-4/3" />
+              <Schimmer className="h-5 w-24 rounded-full" />
+            </span>
           ))}
-        </AnimatePresence>
-        {/* (first visit: the cards' places until the collection is there) */}
-        {modelle.length || fertig
-          ? null
-          : Array.from({ length: 8 }, (_, i) => (
-              <span key={i} aria-hidden className="flex flex-col items-center gap-3">
-                <Schimmer className="aspect-4/3 w-full rounded-[24px]" />
-                <Schimmer className="h-5 w-24 rounded-full" />
-              </span>
-            ))}
-      </div>
+        </div>
+      )}
       {fehler && !modelle.length ? (
         <p className="py-10 text-center">
           Die Kollektion konnte gerade nicht geladen werden.{' '}
@@ -443,7 +465,40 @@ function vorladen({ drei, foto }: Modell) {
   document.head.append(link);
 }
 
+/** A shoe's picture in its box, every shoe equally big (see schuhlage) */
+function Schuhbild({ url, klein, sichtbar = true }: { url: string; klein?: boolean; sichtbar?: boolean }) {
+  const [da, setDa] = useState(false);
+  const lage = useSchuhlage(url, da);
+  return (
+    <img
+      {...(klein ? { src: bildserver(url, 256) } : fotoQuelle(url, FOTO_KARTE))}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      // (a picture from the cache may be loaded before React listens)
+      ref={(bild) => void (bild?.complete && bild.naturalWidth && setDa(true))}
+      onLoad={() => setDa(true)}
+      style={lage ? gleichGross(lage) : undefined}
+      className={cn(
+        'absolute mix-blend-multiply transition-opacity duration-200',
+        lage ? 'h-auto max-w-none' : 'inset-x-[11%] top-[22%] h-[70%] w-[78%] object-contain',
+        // (shown once its place is known: it never jumps)
+        (!sichtbar || !da || lage === undefined) && 'opacity-0'
+      )}
+    />
+  );
+}
+
 function Karte({ modell, nr }: { modell: Modell; nr: number }) {
+  // Two more looks of the shoe right under it: pointing at one shows it big, a click keeps it
+  const weitere = modell.drei ? modell.varianten.slice(1, 3).flatMap(({ id, name, bild }) => (bild ? [{ id, name, bild }] : [])) : [];
+  const [gewaehlt, setGewaehlt] = useState<string | null>(null);
+  const [gezeigt, setGezeigt] = useState<string | null>(null);
+  // (fetched when first wanted, then it stays: changing back and forth does not flicker)
+  const [geladen, setGeladen] = useState<string[]>([]);
+  const gross = gezeigt ?? gewaehlt;
+  const lade = (id: string) => setGeladen((bisher) => (bisher.includes(id) ? bisher : [...bisher, id]));
+
   return (
     <motion.div
       layout
@@ -451,46 +506,71 @@ function Karte({ modell, nr }: { modell: Modell; nr: number }) {
       whileInView={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.96 }}
       viewport={{ once: true, margin: '-30px' }}
-      transition={{ duration: 0.4, delay: Math.min(nr % 4, 3) * 0.05, ease: [0.2, 0.8, 0.2, 1] }}
+      transition={{ duration: 0.4, delay: (nr % 3) * 0.05, ease: [0.2, 0.8, 0.2, 1] }}
+      className="group relative flex min-w-0 flex-col text-center"
     >
+      <div className="relative aspect-square w-full overflow-hidden rounded-[24px] bg-[#f3f1ed] min-[560px]:aspect-4/3">
+        <span className="absolute inset-0 block transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none">
+          {modell.foto ? <Schuhbild url={modell.foto} sichtbar={!gross} /> : null}
+          {weitere.map(({ id, bild }) =>
+            geladen.includes(id) ? <Schuhbild key={id} url={bild} sichtbar={gross === id} /> : null
+          )}
+        </span>
+        {modell.drei ? (
+          <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-1 text-[12px] font-medium backdrop-blur min-[560px]:top-3 min-[560px]:left-3 min-[560px]:text-[12.5px]">
+            <Rotate3d aria-hidden className="size-3.5" strokeWidth={1.9} />
+            3D live
+          </span>
+        ) : null}
+      </div>
+      {weitere.length ? (
+        // (over the card's link)
+        <div className="relative z-10 mt-2 grid grid-cols-2 gap-2 min-[560px]:mt-3 min-[560px]:gap-3">
+          {weitere.map(({ id, name, bild }) => (
+            <button
+              key={id}
+              type="button"
+              title={name}
+              aria-label={`${modell.name} als ${name} zeigen`}
+              aria-pressed={gewaehlt === id}
+              onPointerEnter={(event) => {
+                if (event.pointerType !== 'mouse') return;
+                lade(id);
+                setGezeigt(id);
+              }}
+              onPointerLeave={() => setGezeigt(null)}
+              onClick={() => {
+                lade(id);
+                setGewaehlt(gewaehlt === id ? null : id);
+              }}
+              className={cn(
+                'relative aspect-4/3 cursor-pointer overflow-hidden rounded-[16px] bg-[#f3f1ed] transition-shadow',
+                gewaehlt === id ? 'shadow-[inset_0_0_0_2px_#1f2421]' : 'hover:shadow-[inset_0_0_0_1.5px_rgba(31,36,33,.35)]'
+              )}
+            >
+              <Schuhbild url={bild} klein />
+            </button>
+          ))}
+        </div>
+      ) : null}
       <Link
         href={`/${modell.id}`}
         onClick={(event) => {
           zurueckBei = window.scrollY;
           // (the shoe's page starts with this very picture, it is in the browser already)
-          merkeKartenbild(modell.id, event.currentTarget.querySelector('img')?.currentSrc);
+          merkeKartenbild(modell.id, event.currentTarget.parentElement?.querySelector('img')?.currentSrc);
         }}
         onPointerEnter={() => vorladen(modell)}
         onFocus={() => vorladen(modell)}
         onTouchStart={() => vorladen(modell)}
-        className="group flex cursor-pointer flex-col items-center gap-2 text-center min-[560px]:gap-2.5"
+        // (the whole card opens the shoe)
+        className="mt-3 flex cursor-pointer flex-col items-center gap-1.5 rounded-[24px] after:absolute after:inset-0 after:rounded-[24px]"
       >
-        <span className="relative block aspect-4/3 w-full overflow-hidden rounded-[24px] bg-[#f3f1ed] transition-[transform,box-shadow] duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_16px_36px_rgba(31,36,33,.12)] motion-reduce:transition-none">
-          {modell.foto ? (
-            <img
-              {...fotoQuelle(modell.foto, FOTO_KARTE)}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              className={cn(
-                'absolute object-contain mix-blend-multiply transition-transform duration-500 group-hover:scale-[1.04]',
-                // (the configurator's pictures are cut close to the shoe: room for the badge over it)
-                modell.drei ? 'inset-x-[11%] top-[32%] h-[63%] w-[78%] min-[560px]:top-[20%] min-[560px]:h-[74%]' : 'inset-[8%] size-[84%]'
-              )}
-            />
-          ) : null}
-          {modell.drei ? (
-            <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-1 text-[12px] font-medium backdrop-blur min-[560px]:top-3 min-[560px]:left-3 min-[560px]:text-[12.5px]">
-              <Rotate3d aria-hidden className="size-3.5" strokeWidth={1.9} />
-              3D live
-            </span>
-          ) : null}
-        </span>
-        <span className="mt-1 text-[17px] leading-tight font-semibold min-[560px]:text-[19px]">{modell.name}</span>
-        <span className="-mt-1 text-[13px] leading-snug text-[#6b706c] min-[560px]:text-[14.5px]">
+        <span className="text-[17px] leading-tight font-semibold min-[560px]:text-[20px]">{modell.name}</span>
+        <span className="text-[13px] leading-snug text-[#6b706c] min-[560px]:text-[14.5px]">
           {modell.kategorie} · {modell.drei ? 'in 3D gestalten' : 'Farben wählen'}
         </span>
-        <span className="-mt-0.5 flex gap-1" aria-hidden>
+        <span className="flex gap-1" aria-hidden>
           {[...new Set(modell.varianten.map(({ leder }) => leder[0].hex))].slice(0, 5).map((hex) => (
             <span key={hex} className="size-3 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.15)]" style={{ background: hex }} />
           ))}
