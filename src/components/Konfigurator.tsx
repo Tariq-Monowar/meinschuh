@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Ref, type RefObject } from 'react';
 import Link from '@/lib/router';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, Footprints, Layers, Palette, RotateCcw, Send, SlidersHorizontal, type LucideIcon } from 'lucide-react';
@@ -92,6 +92,40 @@ const RAENDER = {
   breit: { top: 132, right: 40, bottom: 176, left: 40 },
   schmal: { top: 112, right: 8, bottom: 168, left: 8 },
 };
+
+/**
+ * A phone held upright: the shoe stays in sight at the top while the customer goes through the leathers below it, so
+ * every change is seen at once. Only the shoe stays, the controls over it and the ready designs under it scroll away
+ * (`oben` and `unten`: what is cut off of the stage).
+ */
+const HAFTEN = '(max-width: 980px) and (orientation: portrait) and (min-height: 560px)';
+const SCHNITT = { oben: RAENDER.schmal.top - 7, unten: RAENDER.schmal.bottom - 26 };
+
+/** The stage and the steps under it; true once the steps have reached the shoe */
+function useHaften(an: boolean) {
+  const flaeche = useRef<HTMLDivElement>(null);
+  const [haftet, setHaftet] = useState(false);
+  useEffect(() => {
+    if (!an) return;
+    const passt = window.matchMedia(HAFTEN);
+    const pruefe = () => {
+      const buehne = flaeche.current;
+      const schritte = buehne?.nextElementSibling;
+      if (!buehne || !schritte) return;
+      const kante = buehne.offsetHeight - SCHNITT.oben - SCHNITT.unten;
+      buehne.parentElement?.style.setProperty('--schuh', passt.matches ? `${kante}px` : '0px');
+      setHaftet(passt.matches && schritte.getBoundingClientRect().top <= kante);
+    };
+    pruefe();
+    window.addEventListener('scroll', pruefe, { passive: true });
+    window.addEventListener('resize', pruefe);
+    return () => {
+      window.removeEventListener('scroll', pruefe);
+      window.removeEventListener('resize', pruefe);
+    };
+  }, [an]);
+  return { flaeche, haftet };
+}
 
 /** Undo and redo show only their arrows where the stage is too narrow for the words */
 const NUR_BREIT = 'max-[700px]:hidden min-[981px]:max-[1240px]:hidden';
@@ -292,6 +326,7 @@ function Gestalten({ modell, variante, entwurf }: { modell: Modell; variante: st
     zeigen,
   });
 
+  const { flaeche, haftet } = useHaften(Boolean(modell.drei) && !danke);
   const rollen = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = rollen.current;
@@ -299,7 +334,9 @@ function Gestalten({ modell, variante, entwurf }: { modell: Modell; variante: st
     element.scrollTop = 0;
     // (on a narrow page the whole page scrolls: back up to the steps)
     const schritte = element.parentElement;
-    if (schritte && schritte.getBoundingClientRect().top < 0) schritte.scrollIntoView({ behavior: 'smooth' });
+    // (they stop under the shoe, which stays at the top of a phone)
+    if (schritte && schritte.getBoundingClientRect().top < parseFloat(getComputedStyle(schritte).scrollMarginTop))
+      schritte.scrollIntoView({ behavior: 'smooth' });
   }, [stand.schritt]);
 
   const weiter = async () => {
@@ -343,7 +380,7 @@ function Gestalten({ modell, variante, entwurf }: { modell: Modell; variante: st
   const aktuell = SCHRITTE[stand.schritt];
 
   return (
-    <div className="grid h-dvh flex-none grid-cols-[minmax(0,1fr)_460px] grid-rows-[minmax(0,1fr)] bg-[#f3f1ed] max-[980px]:h-auto max-[980px]:grid-cols-1 max-[980px]:grid-rows-none">
+    <div className="grid h-dvh flex-none grid-cols-[minmax(0,1fr)_460px] grid-rows-[minmax(0,1fr)] bg-[#f3f1ed] max-[980px]:block max-[980px]:h-auto">
       <Buehne
         modell={modell}
         gruppen={gruppen}
@@ -357,6 +394,8 @@ function Gestalten({ modell, variante, entwurf }: { modell: Modell; variante: st
         kiArbeitet={kiArbeitet}
         angedockt={angedockt}
         chatOffen={offen}
+        flaeche={flaeche}
+        haftet={haftet}
       />
       <div className="flex min-h-0 flex-col p-3 pl-0 max-[980px]:relative max-[980px]:z-3 max-[980px]:-mt-7 max-[980px]:p-0">
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[28px] bg-white shadow-[0_2px_8px_rgba(0,0,0,.04),0_18px_48px_rgba(31,36,33,.08)] max-[980px]:overflow-visible max-[980px]:rounded-b-none max-[980px]:shadow-[0_-10px_30px_rgba(31,36,33,.08)]">
@@ -367,7 +406,7 @@ function Gestalten({ modell, variante, entwurf }: { modell: Modell; variante: st
             initial={false}
             animate={angedockt ? { opacity: 0, scale: 0.985 } : { opacity: 1, scale: 1 }}
             transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
-            className="flex min-h-0 flex-1 origin-top flex-col"
+            className="flex min-h-0 flex-1 origin-top scroll-mt-(--schuh,0px) flex-col"
           >
           <Fortschritt schritt={stand.schritt} besucht={stand.besucht} onSchritt={gehe} />
           <div className="px-5 pt-1 pb-3">
@@ -574,6 +613,8 @@ function Buehne({
   kiArbeitet,
   angedockt,
   chatOffen,
+  flaeche,
+  haftet,
 }: {
   modell: Modell;
   gruppen: Ledergruppe[];
@@ -591,6 +632,9 @@ function Buehne({
   /** The assistant has the steps' place: the controls of the manual leather step rest */
   angedockt: boolean;
   chatOffen: boolean;
+  flaeche: RefObject<HTMLDivElement | null>;
+  /** The shoe stays at the top of a phone, the steps go on under it */
+  haftet: boolean;
 }) {
   const { stand, setzen, variante, original, zurueck, vor, schritt } = steuerung;
   const { jetzt, modus } = stand;
@@ -619,7 +663,20 @@ function Buehne({
   const GLAS = 'bg-white/85 shadow-[0_1px_3px_rgba(0,0,0,.06),0_8px_22px_rgba(31,36,33,.08)] backdrop-blur-md';
 
   return (
-    <div className="relative overflow-hidden bg-[#f3f1ed] max-[980px]:h-[min(112vw,580px)]">
+    <div
+      ref={flaeche}
+      style={
+        drei && schmal
+          ? { top: -SCHNITT.oben, clipPath: haftet ? `inset(${SCHNITT.oben}px 0 ${SCHNITT.unten}px 0)` : undefined }
+          : undefined
+      }
+      className={cn(
+        'relative overflow-hidden bg-[#f3f1ed] max-[980px]:h-[min(112vw,580px)]',
+        // (over the steps as soon as they reach it: they go on underneath)
+        drei && 'max-[980px]:portrait:[@media(min-height:560px)]:sticky',
+        haftet && 'z-4'
+      )}
+    >
       {drei ? (
         <Buehne3d
           ref={griff}
@@ -759,7 +816,13 @@ function Buehne({
         ) : null}
       </AnimatePresence>
 
-      <div className="absolute bottom-4 left-4 z-2 flex max-w-[calc(100%-32px)] flex-col gap-2 max-[980px]:inset-x-0 max-[980px]:bottom-9 max-[980px]:max-w-none max-[980px]:px-3">
+      <div
+        className={cn(
+          'absolute bottom-4 left-4 z-2 flex max-w-[calc(100%-32px)] flex-col gap-2 transition-opacity duration-150 max-[980px]:inset-x-0 max-[980px]:bottom-9 max-[980px]:max-w-none max-[980px]:px-3',
+          // (cut off there: its heading must not stay behind under the shoe)
+          haftet && 'invisible opacity-0'
+        )}
+      >
         <span className="pl-1 text-[13px] font-medium text-[#4b504c]">Fertige Designs</span>
         <div className="flex gap-2.5 overflow-x-auto p-1 [scrollbar-width:none]">
           {modell.varianten.map((eintrag) => (
