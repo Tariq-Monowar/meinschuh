@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from '@/lib/router';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import { ArrowRight, ChevronDown, Footprints, Palette, Ruler } from 'lucide-react';
 import { useColorCard } from '@/lib/farbkarte';
 import { cn } from '@/lib/utils';
@@ -8,12 +8,11 @@ import { Schimmer } from './Assistent';
 import { KNOPF, Lederstueck, Schalter, TEXTKNOPF, Textknopf } from './bausteine';
 import { ersteLooks } from './auftaktlooks';
 import { lederName, merkeKarte } from './farben';
-import { BEIDE, FOTO_KARTE, fotoQuelle, merkeKartenbild, seitenfotoVorladen, type Modell } from './modelle';
+import { BEIDE, bildserver, FOTO_KARTE, fotoQuelle, merkeKartenbild, seitenfotoVorladen, type Modell } from './modelle';
 import { usePartner } from './partner';
 import { useSeitentitel } from './seitentitel';
 import MeineEntwuerfe from './MeineEntwuerfe';
 import { gleichGross, HOECHSTER, useSchuhlagen } from './schuhlage';
-import { lederstueck, unterscheidbar } from './schuhfarben';
 import { useKollektion } from './useKollektion';
 
 type Kollektion = ReturnType<typeof useKollektion>;
@@ -78,7 +77,7 @@ export default function Startseite() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-[#efece6] bg-[#fbfaf8]/85 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#efece6] bg-[#fbfaf8]">
         <div
           className={cn(
             SPALTE,
@@ -299,8 +298,8 @@ function Auftakt({ modelle }: { modelle: Modell[] }) {
   );
 }
 
-/** A choice of few: all of them in view, the chosen one filled */
-function Auswahl({
+/** The choices of a filter as plain words in a line, the chosen one underlined */
+function Reiter({
   name,
   werte,
   wert,
@@ -308,29 +307,37 @@ function Auswahl({
   className,
 }: {
   name: string;
-  werte: { wert: string | null; text: string }[];
+  werte: { wert: string | null; text: string; anzahl?: number }[];
   wert: string | null;
   onWert: (wert: string | null) => void;
   className?: string;
 }) {
   return (
-    <div role="group" aria-label={name} className={cn('inline-flex rounded-full bg-[#f0ede7] p-1', className)}>
-      {werte.map((einer) => (
-        <button
-          key={einer.text}
-          type="button"
-          aria-pressed={einer.wert === wert}
-          onClick={() => onWert(einer.wert)}
-          className={cn(
-            'min-h-9 cursor-pointer rounded-full px-4.5 text-[15px] transition-[background-color,box-shadow] duration-200 max-[559px]:flex-1',
-            einer.wert === wert
-              ? 'bg-white font-medium text-[#1f2421] shadow-[0_1px_3px_rgba(31,36,33,.14)]'
-              : 'text-[#5b605c] hover:text-[#1f2421]'
-          )}
-        >
-          {einer.text}
-        </button>
-      ))}
+    <div role="group" aria-label={name} className={cn('flex gap-6 min-[860px]:gap-8', className)}>
+      {werte.map((einer) => {
+        const on = einer.wert === wert;
+        return (
+          <button
+            key={einer.text}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onWert(einer.wert)}
+            className={cn(
+              'relative h-13 flex-none cursor-pointer text-[16px] whitespace-nowrap transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-[#1f2421] after:transition-transform after:duration-200',
+              on ? 'text-[#1f2421]' : 'text-[#6b706c] after:scale-x-0 hover:text-[#1f2421]'
+            )}
+          >
+            {/* (the bold word's room is kept: nothing moves when it is chosen) */}
+            <span className="grid *:col-start-1 *:row-start-1">
+              <span aria-hidden className="invisible font-semibold">
+                {einer.text}
+              </span>
+              <span className={cn(on && 'font-semibold')}>{einer.text}</span>
+            </span>
+            {einer.anzahl ? <span className="sr-only">, {einer.anzahl} Modelle</span> : null}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -392,43 +399,40 @@ function Kollektion({
             Such dir ein Modell aus und probier die Farben gleich hier.
           </p>
         </div>
-        <Auswahl name="Für wen" werte={WER} wert={wer} onWert={(neu) => aendern({ wer: neu })} className="min-[1100px]:hidden" />
         <Werkzeuge filter={filter} aendern={aendern} className="max-[1099px]:hidden" />
       </div>
 
+      <div className="mt-5 border-b border-[#e6e2da] min-[860px]:hidden">
+        <Reiter
+          name="Für wen"
+          werte={WER}
+          wert={wer}
+          onWert={(neu) => aendern({ wer: neu })}
+          className={cn(SPALTE, 'gap-0 *:flex-1')}
+        />
+      </div>
       {/* stays in view: 30 shoes and more are a long way */}
-      <div ref={leiste} className="sticky top-15 z-20 mt-4 bg-[#fbfaf8] min-[701px]:top-18 min-[860px]:mt-6">
-        <div className={cn(SPALTE, 'flex items-center justify-between gap-x-6 py-2.5')}>
-          <nav
-            className="-mx-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-[860px]:mx-0 min-[860px]:px-0"
-            aria-label="Kategorie"
-          >
-            {kategorien.map(({ name, anzahl: davon }) => {
-              const on = kategorie === name;
-              return (
-                <button
-                  key={name}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => waehle(name)}
-                  className={cn(
-                    'min-h-10 flex-none cursor-pointer rounded-full px-4 text-[15px] whitespace-nowrap transition-colors',
-                    on ? 'bg-[#1f2421] text-white' : 'text-[#1f2421] hover:bg-black/[.05]'
-                  )}
-                >
-                  {name}
-                  {davon ? (
-                    <span className={cn('ml-1.5 text-[13px] tabular-nums', on ? 'text-white/70' : 'text-[#6b706c]')}>{davon}</span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </nav>
-          <Auswahl name="Für wen" werte={WER} wert={wer} onWert={(neu) => aendern({ wer: neu })} className="flex-none max-[1099px]:hidden" />
+      <div ref={leiste} className="sticky top-15 z-20 border-b border-[#e6e2da] bg-[#fbfaf8] min-[701px]:top-18 min-[860px]:mt-7">
+        <div className={cn(SPALTE, 'flex items-center gap-x-8')}>
+          <Reiter
+            name="Für wen"
+            werte={WER}
+            wert={wer}
+            onWert={(neu) => aendern({ wer: neu })}
+            className="flex-none max-[859px]:hidden"
+          />
+          <span aria-hidden className="h-5 w-px flex-none bg-[#d5d0c6] max-[859px]:hidden" />
+          <Reiter
+            name="Kategorie"
+            werte={kategorien.map(({ name, anzahl }) => ({ wert: name, text: name === 'Alle' ? 'Alle Modelle' : name, anzahl }))}
+            wert={kategorie}
+            onWert={(name) => waehle(name ?? 'Alle')}
+            className="min-w-0 overflow-x-auto [scrollbar-width:none] max-[859px]:-mx-4 max-[859px]:px-4 [&::-webkit-scrollbar]:hidden"
+          />
         </div>
       </div>
       <div className={SPALTE}>
-        <Werkzeuge filter={filter} aendern={aendern} className="justify-between pt-1 min-[1100px]:hidden" />
+        <Werkzeuge filter={filter} aendern={aendern} className="justify-between pt-3 min-[1100px]:hidden" />
         <span className="sr-only" aria-live="polite">
           {modelle.length || fertig ? `${anzahl} ${anzahl === 1 ? 'Modell' : 'Modelle'}` : 'Kollektion wird geladen …'}
         </span>
@@ -443,11 +447,9 @@ function Kollektion({
                 </span>
               </h3>
               <div className={REIHE}>
-                <AnimatePresence initial={false}>
-                  {schuhe.map((modell, i) => (
-                    <Karte key={modell.id} modell={modell} nr={i} erster={looks.get(modell.id)?.id} allein={schuhe.length === 1} />
-                  ))}
-                </AnimatePresence>
+                {schuhe.map((modell) => (
+                  <Karte key={modell.id} modell={modell} erster={looks.get(modell.id)?.id} allein={schuhe.length === 1} />
+                ))}
               </div>
             </div>
           ))}
@@ -548,13 +550,18 @@ function Schuhbild({ url, sichtbar = true, onDa }: { url: string; sichtbar?: boo
   );
 }
 
-/** One shoe on one ground: its name, the shoe, its ready looks as round pieces of leather that dress the shoe. */
-function Karte({ modell, nr, erster, allein }: { modell: Modell; nr: number; erster?: string; allein: boolean }) {
-  const looks = useMemo(
-    () => (modell.drei ? modell.varianten.flatMap(({ id, name, bild, leder }) => (bild ? [{ id, name, bild, leder }] : [])) : []),
+/** One shoe on one ground: its name, the shoe, its ready looks as small shoes that change the big one. */
+function Karte({ modell, erster, allein }: { modell: Modell; erster?: string; allein: boolean }) {
+  const alleLooks = useMemo(
+    () => (modell.drei ? modell.varianten.flatMap(({ id, name, bild }) => (bild ? [{ id, name, bild }] : [])) : []),
     [modell]
   );
-  const original = looks[0]?.id;
+  // The look the card opens with and the next ones; all of them are on the shoe's own page
+  const looks = useMemo(
+    () => [...alleLooks].sort((a, b) => Number(b.id === erster) - Number(a.id === erster)).slice(0, LOOKS_AUF_KARTE),
+    [alleLooks, erster]
+  );
+  const original = alleLooks[0]?.id;
   // Pointing at a look shows it, a click keeps it
   const [behalten, setBehalten] = useState(erster ?? original);
   const [gezeigt, setGezeigt] = useState<string | null>(null);
@@ -565,26 +572,13 @@ function Karte({ modell, nr, erster, allein }: { modell: Modell; nr: number; ers
   const look = looks.find(({ id }) => id === jetzt);
   const bilder = looks.length ? looks.filter(({ id }) => alle || id === jetzt) : [{ id: undefined, bild: modell.foto }];
   const lagen = useSchuhlagen(looks.map(({ bild }) => bild), da);
-  const gemessen = lagen.every((lage) => lage !== undefined);
-  const farben = useMemo(
-    () => (gemessen ? unterscheidbar(lagen.map((lage, i) => lage?.farben ?? { haupt: hexe(looks[i].leder), genau: hexe(looks[i].leder) })) : null),
-    // (measured once: the places themselves do not change)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gemessen, looks]
-  );
   const behalte = (id: string) => {
     setAlle(true);
     setBehalten(id);
   };
 
   return (
-    <motion.article
-      layout="position"
-      initial={{ opacity: 0, y: 16 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0 }}
-      viewport={{ once: true, margin: '-30px' }}
-      transition={{ duration: 0.4, delay: (nr % 3) * 0.05, ease: [0.2, 0.8, 0.2, 1] }}
+    <article
       onPointerEnter={(event) => {
         if (event.pointerType === 'mouse') setAlle(true);
       }}
@@ -595,7 +589,7 @@ function Karte({ modell, nr, erster, allein }: { modell: Modell; nr: number; ers
         allein && 'col-span-full min-[560px]:h-105 min-[560px]:justify-between'
       )}
     >
-      <div className="px-3.5 pt-3.5 min-[860px]:px-6.5 min-[860px]:pt-6">
+      <div className="px-3.5 pt-3.5 min-[860px]:pt-6 min-[860px]:pr-20 min-[860px]:pl-6.5">
         <Link
           // (a look kept here goes along to the shoe's page)
           href={`/${modell.id}${behalten && behalten !== original ? `?variante=${behalten}` : ''}`}
@@ -637,62 +631,72 @@ function Karte({ modell, nr, erster, allein }: { modell: Modell; nr: number; ers
         )}
       </div>
 
-      <div className="flex h-13 items-center justify-between px-2 min-[860px]:mt-3 min-[860px]:h-19 min-[860px]:pr-5 min-[860px]:pl-6.5">
+      {/* (a shoe without looks keeps the room free: the shoes of a row stand on one line) */}
+      <div
+        className={cn(
+          'mt-3 h-13 min-[860px]:mt-5 min-[860px]:h-21',
+          allein && 'min-[560px]:max-w-100',
+          allein && looks.length < 2 && 'hidden'
+        )}
+      >
         {looks.length > 1 ? (
-          <Farbwahl
+          <Lookwahl
             name={modell.name}
             looks={looks}
-            farben={farben}
+            weitere={alleLooks.length - looks.length}
+            lagen={lagen}
+            da={da}
             jetzt={jetzt}
             behalten={behalten}
             onZeigen={setGezeigt}
             onBehalten={behalte}
           />
-        ) : (
-          <span />
-        )}
-        <span
-          aria-hidden
-          className="flex h-11 flex-none items-center rounded-full border border-[#1f2421]/15 px-3 text-[15px] font-medium transition-colors duration-200 group-has-[[role=radio]:hover]:border-[#1f2421]/15! group-has-[[role=radio]:hover]:bg-transparent! group-has-[[role=radio]:hover]:text-[#1f2421]! max-[859px]:hidden [@media(hover:hover)]:group-hover:border-[#1f2421] [@media(hover:hover)]:group-hover:bg-[#1f2421] [@media(hover:hover)]:group-hover:text-white"
-        >
-          {looks.length < 6 ? (
-            <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-[max-width,opacity,margin] duration-300 group-has-[[role=radio]:hover]:mx-0! group-has-[[role=radio]:hover]:max-w-0! group-has-[[role=radio]:hover]:opacity-0! [@media(hover:hover)]:group-hover:mr-1.5 [@media(hover:hover)]:group-hover:ml-1.5 [@media(hover:hover)]:group-hover:max-w-24 [@media(hover:hover)]:group-hover:opacity-100">
-              Gestalten
-            </span>
-          ) : null}
-          <ArrowRight className="size-4.5" strokeWidth={1.7} />
-        </span>
+        ) : null}
       </div>
-    </motion.article>
+
+      <span
+        aria-hidden
+        className="absolute top-5 right-5 grid size-11 place-items-center rounded-full border border-[#1f2421]/15 transition-colors duration-200 max-[859px]:hidden [@media(hover:hover)]:group-hover:border-[#1f2421] [@media(hover:hover)]:group-hover:bg-[#1f2421] [@media(hover:hover)]:group-hover:text-white"
+      >
+        <ArrowRight className="size-4.5" strokeWidth={1.7} />
+      </span>
+    </article>
   );
 }
 
-const hexe = (leder: { hex: string }[]) => leder.map(({ hex }) => hex);
+const LOOKS_AUF_KARTE = 3;
+/** Height of a small picture, as part of its width */
+const KLEIN = 0.78;
 
-/** The ready looks of a shoe as round pieces of its leathers, like in the opening above */
-function Farbwahl({
+/** The ready looks of a shoe as small pictures of the shoe itself, and how many more there are inside */
+function Lookwahl({
   name,
   looks,
-  farben,
+  weitere,
+  lagen,
+  da,
   jetzt,
   behalten,
   onZeigen,
   onBehalten,
 }: {
   name: string;
-  looks: { id: string; name: string }[];
-  farben: string[][] | null;
+  looks: { id: string; name: string; bild: string }[];
+  weitere: number;
+  lagen: ReturnType<typeof useSchuhlagen>;
+  /** The big picture is there: now the small ones may load */
+  da: boolean;
   jetzt: string | undefined;
   behalten: string | undefined;
   onZeigen: (id: string | null) => void;
   onBehalten: (id: string) => void;
 }) {
   return (
-    <div
-      role="radiogroup"
-      aria-label={`Farben für ${name}`}
-      // (more looks than fit on a phone: the row slides)
-      className="relative z-20 flex max-w-full overflow-x-auto [scrollbar-width:none] max-[859px]:w-full min-[860px]:-ml-1.5 [&::-webkit-scrollbar]:hidden"
+    <div className="pointer-events-none relative z-20 flex items-center gap-1.5 px-2.5 min-[860px]:gap-2.5 min-[860px]:px-6.5">
+      <div
+        role="radiogroup"
+        aria-label={`Designs für ${name}`}
+        className="pointer-events-auto flex min-w-0 flex-[3] gap-1.5 min-[860px]:gap-2.5"
       onKeyDown={(event) => {
         const schritt = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
         if (!schritt) return;
@@ -702,35 +706,54 @@ function Farbwahl({
         (event.currentTarget.children[nr] as HTMLElement).focus();
       }}
     >
-      {looks.map(({ id, name: look }, i) => (
-        <button
-          key={id}
-          type="button"
-          role="radio"
-          aria-checked={id === behalten}
-          aria-label={look}
-          title={look}
-          tabIndex={id === behalten ? 0 : -1}
-          onPointerEnter={(event) => {
-            if (event.pointerType === 'mouse') onZeigen(id);
-          }}
-          onPointerLeave={() => onZeigen(null)}
-          onClick={() => onBehalten(id)}
-          className="grid h-12 min-w-7.5 flex-1 cursor-pointer place-items-center outline-none min-[860px]:w-10 min-[860px]:flex-none [&:focus-visible>span]:outline-2 [&:focus-visible>span]:outline-offset-2 [&:focus-visible>span]:outline-[#1f2421]"
-        >
-          <span
+      {looks.map(({ id, name: look, bild }, i) => {
+        const lage = lagen[i];
+        return (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={id === behalten}
+            aria-label={look}
+            title={look}
+            tabIndex={id === behalten ? 0 : -1}
+            onPointerEnter={(event) => {
+              if (event.pointerType === 'mouse') onZeigen(id);
+            }}
+            onPointerLeave={() => onZeigen(null)}
+            onClick={() => onBehalten(id)}
+            style={{ aspectRatio: 1 / KLEIN }}
             className={cn(
-              'grid size-7.5 place-items-center rounded-full border-2 transition-colors duration-150 min-[860px]:size-9',
-              id === jetzt ? 'border-[#1f2421]' : id === behalten ? 'border-[#1f2421]/25' : 'border-transparent'
+              'relative min-w-0 max-w-20 flex-1 cursor-pointer overflow-hidden rounded-lg bg-white outline-none transition-shadow duration-150 focus-visible:shadow-[0_0_0_2px_#1f2421] min-[860px]:rounded-xl',
+              id === jetzt
+                ? 'shadow-[0_0_0_2px_#1f2421]'
+                : id === behalten
+                  ? 'shadow-[0_0_0_2px_rgba(31,36,33,.3)]'
+                  : 'shadow-[0_0_0_1px_rgba(31,36,33,.06)]'
             )}
           >
-            <span
-              className="size-5.5 rounded-full shadow-[inset_0_0_0_1px_rgba(31,36,33,.16)] transition-opacity duration-300 min-[860px]:size-7"
-              style={farben ? { background: lederstueck(farben[i]) } : { opacity: 0.25 }}
-            />
-          </span>
-        </button>
-      ))}
+            {da && lage !== undefined ? (
+              <img
+                src={bildserver(bild, 256)}
+                alt=""
+                draggable={false}
+                style={lage ? gleichGross(lage, KLEIN) : undefined}
+                className={cn('absolute brightness-[1.03]', lage ? 'h-auto max-w-none' : 'inset-[8%] size-[84%] object-contain')}
+              />
+            ) : null}
+          </button>
+        );
+      })}
+      </div>
+      {/* (part of the card: a click goes through to the shoe's page) */}
+      {weitere > 0 ? (
+        <span
+          aria-hidden
+          className="grid max-w-20 flex-1 place-items-center self-stretch rounded-lg text-[14px] font-medium text-[#1f2421] transition-colors min-[860px]:rounded-xl min-[860px]:border min-[860px]:border-[#1f2421]/15 min-[860px]:text-[16px] [@media(hover:hover)]:group-hover:border-[#1f2421]"
+        >
+          +{weitere}
+        </span>
+      ) : null}
     </div>
   );
 }
