@@ -90,7 +90,7 @@ const MODI: { id: Modus; text: string; hinweis: string }[] = [
 /** Room for the controls over the stage: wide page, narrow page */
 const RAENDER = {
   breit: { top: 132, right: 40, bottom: 176, left: 40 },
-  schmal: { top: 112, right: 8, bottom: 168, left: 8 },
+  schmal: { top: 112, right: 8, bottom: 186, left: 8 },
 };
 
 /**
@@ -99,7 +99,7 @@ const RAENDER = {
  * (`oben` and `unten`: what is cut off of the stage).
  */
 const HAFTEN = '(max-width: 980px) and (orientation: portrait) and (min-height: 560px)';
-const SCHNITT = { oben: RAENDER.schmal.top - 7, unten: RAENDER.schmal.bottom - 26 };
+const SCHNITT = { oben: RAENDER.schmal.top - 7, unten: RAENDER.schmal.bottom - 38 };
 
 /** The stage and the steps under it; true once the steps have reached the shoe */
 function useHaften(an: boolean) {
