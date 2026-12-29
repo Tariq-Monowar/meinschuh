@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ApiFehler, getMyDesigns, sendDesign, type GesendeterEntwurf } from '@/lib/api';
 import type { CardColor } from '@/lib/farbkarte';
 import type { Laufsohle } from '@/lib/sohlen';
-import { betriebDerSitzung } from '@/lib/zugang';
+import { betriebDerSitzung, kundenZugang } from '@/lib/zugang';
 import { TECHNIKER, type Entwurf, type Stand } from './entwurf';
 import { futterWahl } from './futter';
 import { gewaehlteSohle } from './laufsohlen';
@@ -152,29 +152,34 @@ export async function absenden({
   return { code, geaendert };
 }
 
-export type GezeigterEntwurf = MeinEntwurf & { bild: string | null; bestellt: boolean };
+export type GezeigterEntwurf = MeinEntwurf & { bild: string | null };
 
-/** The sent designs for the start page, newest first; those the technician deleted are left out */
+/**
+ * The sent designs the customer can still change, newest first. Left out: those the technician deleted, and those ordered
+ * by now – the shoe is being made, there is nothing left to do here (and no second one goes out by mistake).
+ */
 export function useMeineEntwuerfe() {
   const [liste, setListe] = useState<GezeigterEntwurf[]>([]);
 
   useEffect(() => {
-    const eigene = alle().filter(({ betrieb }) => betrieb === betriebDerSitzung());
-    if (!eigene.length) return;
     let weg = false;
-    getMyDesigns(eigene.map(({ id }) => id)).then(
-      (daten: GesendeterEntwurf[]) => {
-        if (weg) return;
+    const laden = async () => {
+      // (on a first or renewed visit the login is still on its way: only then is it known whose designs to show)
+      await kundenZugang();
+      const eigene = alle().filter(({ betrieb }) => betrieb === betriebDerSitzung());
+      if (!eigene.length) return;
+      const daten: GesendeterEntwurf[] = await getMyDesigns(eigene.map(({ id }) => id));
+      if (!weg) {
         setListe(
           eigene.flatMap((einer) => {
             const stand = daten.find(({ id }) => id === einer.id);
-            return stand ? [{ ...einer, am: stand.sent_at, bild: stand.image, bestellt: Boolean(stand.ordered_at) }] : [];
+            return stand && !stand.ordered_at ? [{ ...einer, am: stand.sent_at, bild: stand.image }] : [];
           })
         );
-      },
-      // (no answer: better none than one that may be gone)
-      () => undefined
-    );
+      }
+    };
+    // (no answer: better none than one that may be gone)
+    laden().catch(() => undefined);
     return () => {
       weg = true;
     };

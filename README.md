@@ -73,11 +73,15 @@ First time only: `deploy/nginx.conf`. For live set both variables of `.env` to t
 
 ## How a customer gets in
 
-There is no login. The partner app makes a link (`backend/module/v3/customer_access`): `https://<site>/?zugang=<token>`.
+Every partner has an address of their own, open for everybody: `https://<site>/theo`. The backend makes it once from the
+business name (else the name, else `fachgeschaeft-<city>`), it is unique and stays the same (`customer_page_address`).
+`src/lib/router.tsx` puts it in front of every page; `/theo/<shoe>/gestalten` is a page inside it.
+
+There is no login. The partner app makes a link (`backend/module/v3/customer_access`): `https://<site>/theo?zugang=<token>`.
 `src/lib/zugang.ts` takes it once and keeps a customer login (role `CUSTOMER`) for 7 days; the token leaves the address.
 
 - personal link (copied, mail, WhatsApp): one browser only
-- QR code / website link: every browser gets its own access
+- the partner's address, QR code, website: every browser gets its own access (older QR codes with a token still work)
 - preview link of the partner: usable for 10 minutes, runs two hours, not counted as a customer
 
 The backend lets `CUSTOMER` into a few routes only; all of them are in `src/lib/api.ts`. A new request needs `"CUSTOMER"`

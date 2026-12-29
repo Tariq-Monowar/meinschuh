@@ -19,6 +19,10 @@ const TEXTE: Record<ZugangFehler, { titel: string; text: string }> = {
     titel: 'Dieser Link stimmt nicht',
     text: 'Bitte öffne den Link genau so, wie du ihn von deinem Fachgeschäft bekommen hast.',
   },
+  ADDRESS_UNKNOWN: {
+    titel: 'Diese Adresse gibt es nicht',
+    text: 'Bitte prüfe, ob du sie richtig geschrieben hast – oder scanne den QR-Code in deinem Fachgeschäft.',
+  },
   PAGE_LOCKED: {
     titel: 'Diese Seite ist gerade nicht verfügbar',
     text: 'Bitte wende dich direkt an dein Fachgeschäft. Dort hilft man dir gern weiter.',

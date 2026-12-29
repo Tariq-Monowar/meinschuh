@@ -14,7 +14,7 @@ function wann(iso: string) {
   return `${her === 1 ? 'gestern' : 'heute'}, ${am.toLocaleTimeString('de-DE', { hour: 'numeric', minute: '2-digit' })}`;
 }
 
-/** On top of the start page: the shoes the customer has sent, to go on with. Nothing sent yet: nothing shown. */
+/** On top of the start page: the shoes the customer has sent, to go on with until the technician orders them. None: nothing shown. */
 export default function MeineEntwuerfe({ modelle, className }: { modelle: Modell[]; className?: string }) {
   const { liste, entfernen } = useMeineEntwuerfe();
   const [alle, setAlle] = useState(false);
@@ -46,7 +46,7 @@ export default function MeineEntwuerfe({ modelle, className }: { modelle: Modell
 
 function Karte({ entwurf, modell, onEntfernen }: { entwurf: GezeigterEntwurf; modell: Modell; onEntfernen: () => void }) {
   const [fragt, setFragt] = useState(false);
-  const { code, am, bestellt } = entwurf;
+  const { code, am } = entwurf;
   const bild = entwurf.bild ?? modell.foto;
   return (
     <li className="flex items-center gap-4 rounded-[24px] border border-[#efece6] bg-white p-4">
@@ -60,7 +60,7 @@ function Karte({ entwurf, modell, onEntfernen }: { entwurf: GezeigterEntwurf; mo
         <span className="mt-1 flex items-start gap-2 text-[14px] text-[#5b605c]">
           <span aria-hidden className="mt-1.5 size-2 flex-none rounded-full bg-[#2f6b4a]" />
           <span>
-            {bestellt ? 'Dein Techniker arbeitet damit' : 'Liegt bei deinem Techniker'}
+            Liegt bei deinem Techniker
             <span className="block text-[13px] text-[#7a7e7a]">
               {code} · {wann(am)}
             </span>
@@ -82,7 +82,7 @@ function Karte({ entwurf, modell, onEntfernen }: { entwurf: GezeigterEntwurf; mo
               href={`/${modell.id}/gestalten?entwurf=${entwurf.id}`}
               className={cn(KNOPF_HELL, 'min-h-10 px-4 text-[14.5px]')}
             >
-              {bestellt ? 'Neu gestalten' : 'Weiter gestalten'}
+              Weiter gestalten
             </Link>
             <Textknopf className="px-0 text-[13.5px] text-[#6b706c]" onClick={() => setFragt(true)}>
               Ausblenden

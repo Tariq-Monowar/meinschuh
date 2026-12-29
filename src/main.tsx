@@ -10,7 +10,7 @@ const ladeKonfigurator = () => import('@/components/Konfigurator');
 const Modellseite = lazy(ladeModellseite);
 const Konfigurator = lazy(ladeKonfigurator);
 
-/** `/`, `/<shoe>` and `/<shoe>/gestalten?variante=<design>` (or `?entwurf=<sent design>`) */
+/** `/`, `/<shoe>` and `/<shoe>/gestalten?variante=<design>` (or `?entwurf=<sent design>`), all behind the partner's address `/theo` (see router) */
 function Seite() {
   const { teile, suche, neu } = useWeg();
   const [id, unterseite] = teile;
