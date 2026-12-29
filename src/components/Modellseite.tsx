@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import Link from '@/lib/router';
 import { motion } from 'motion/react';
-import { Check, Palette, Rotate3d } from 'lucide-react';
+import { Palette, Rotate3d } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Schimmer } from './Assistent';
+import { KommtBald, Schimmer } from './Assistent';
+import { ASSISTENT_DA } from './assistentChat';
 import { KNOPF, PfeilLinks, PfeilRechts } from './bausteine';
 import { usePartner } from './partner';
 import { gleichGross, HOECHSTER, useSchuhlagen, weicherRand } from './schuhlage';
@@ -19,11 +20,13 @@ export default function Modellseite({ id, variante }: { id: string; variante?: s
   const modell = useModell(id);
   /** The look the customer kept on the shoe's card; without one the shoe as delivered */
   const gewaehlt = modell?.varianten.find((eine) => eine.id === variante && eine.bild);
-  /** Pointing at a ready design shows it big; it stays, and „Jetzt gestalten“ starts in what is seen */
+  /** A tap on a ready design picks it: the big shoe changes, and „Jetzt gestalten“ starts in it */
+  const [getippt, setGetippt] = useState<string | null>(null);
+  const design = modell?.varianten.find((eine) => eine.id === getippt) ?? gewaehlt;
+  /** The mouse on another one shows that one big, only while it is there */
   const [gezeigt, setGezeigt] = useState<string | null>(null);
-  const design = modell?.varianten.find((eine) => eine.id === gezeigt && eine.bild) ?? gewaehlt;
   const zuerst = modell && startbild(modell, gewaehlt?.bild);
-  const foto = design?.bild ?? zuerst;
+  const foto = (modell?.varianten.find((eine) => eine.id === gezeigt) ?? design)?.bild ?? zuerst;
   const bilder = modell?.drei ? modell.varianten.flatMap(({ bild }) => bild ?? []) : [];
   /** The pictures that are there: the others are fetched after the first, and the big one changes when the next is ready */
   const [geladen, setGeladen] = useState<string[]>([]);
@@ -37,8 +40,11 @@ export default function Modellseite({ id, variante }: { id: string; variante?: s
       Zeichen: Rotate3d,
       text: modell.drei ? 'Live am Schuh gestalten – jede Farbe sofort sichtbar' : 'Farben pro Teil wählen – das Foto zeigt das Original',
     },
-    { Zeichen: Palette, text: `${modell.teile.length} Teile, jedes in deinem Wunschleder` },
-    { Zeichen: Check, text: 'Dein Techniker fertigt ihn nach Maß für deinen Fuß' },
+    {
+      Zeichen: Palette,
+      // (counted on this shoe's 3D model; how many parts a shoe without one has is not known, so no number is given)
+      text: modell.drei ? `${modell.teile.length} Teile, jedes in deinem Wunschleder` : 'Jedes Teil in deinem Wunschleder',
+    },
   ];
 
   return (
@@ -81,10 +87,10 @@ export default function Modellseite({ id, variante }: { id: string; variante?: s
               transition={{ duration: 0.45, ease: LEISE }}
               className="flex flex-col justify-center gap-6 px-[clamp(16px,4vw,64px)] py-[clamp(20px,4vw,56px)]"
             >
-              <span className="self-start rounded-full bg-[#f1efea] px-3.5 py-1.5 text-[13.5px] font-medium text-[#3d423f]">
+              <span className="self-start rounded-full bg-[#f1efea] px-3.5 max-[957px]:-order-2 py-1.5 text-[13.5px] font-medium text-[#3d423f]">
                 {modell.kategorie}
               </span>
-              <h1 className="-mt-2 text-[clamp(36px,4vw,54px)] leading-[1.05] font-semibold tracking-[-.02em]">{modell.name}</h1>
+              <h1 className="-mt-2 max-[957px]:-order-2 text-[clamp(36px,4vw,54px)] leading-[1.05] font-semibold tracking-[-.02em]">{modell.name}</h1>
               {modell.text ? <p className="max-w-130 text-[18px] leading-relaxed text-[#3d423f]">{modell.text}</p> : null}
               <ul className="flex max-w-130 flex-col gap-2.5">
                 {angaben.map(({ Zeichen, text }) => (
@@ -97,10 +103,11 @@ export default function Modellseite({ id, variante }: { id: string; variante?: s
                 ))}
               </ul>
               {modell.drei && modell.varianten.length > 1 ? (
-                // (one tap on a ready design opens the configurator in it: the customer starts from a look they like)
-                <div className="flex max-w-[640px] flex-col gap-3">
+                // (the customer looks at the ready designs here first; only „Jetzt gestalten“ opens the configurator. In one
+                // column they stand right below the big shoe: a tap has to be seen on it)
+                <div className="flex max-w-[640px] flex-col gap-3 max-[957px]:-order-1">
                   <b className="text-[17px] font-semibold">Mit einem fertigen Design starten</b>
-                  <div className="grid grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-2.5">
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-2.5">
                     {modell.varianten.map((variante, i) => (
                       <motion.div
                         key={variante.id}
@@ -109,15 +116,19 @@ export default function Modellseite({ id, variante }: { id: string; variante?: s
                         transition={{ duration: 0.35, delay: 0.15 + i * 0.05, ease: LEISE }}
                         className="h-full"
                       >
-                        <Link
-                          href={`/${modell.id}/gestalten?variante=${variante.id}`}
+                        <button
+                          type="button"
+                          aria-pressed={variante.id === (design ?? modell.varianten[0]).id}
+                          onClick={() => setGetippt(variante.id)}
                           onPointerEnter={(event) => {
                             if (event.pointerType === 'mouse') setGezeigt(variante.id);
                           }}
-                          onFocus={() => setGezeigt(variante.id)}
+                          onPointerLeave={() => setGezeigt(null)}
                           className={cn(
-                            'flex h-full flex-col overflow-hidden rounded-xl border bg-white transition-colors duration-200',
-                            variante.id === (design ?? modell.varianten[0]).id ? 'border-[#1f2421]' : 'border-[#e6e2da]'
+                            'flex h-full w-full cursor-pointer flex-col overflow-hidden text-left rounded-xl border bg-white transition-colors duration-200',
+                            variante.id === (design ?? modell.varianten[0]).id
+                              ? 'border-[#1f2421] shadow-[0_0_0_1px_#1f2421]'
+                              : 'border-[#e6e2da] hover:border-[#a9a69f]'
                           )}
                         >
                           <span className="relative isolate grid aspect-4/3 place-items-center overflow-hidden bg-[#f1f0ed]">
@@ -134,13 +145,13 @@ export default function Modellseite({ id, variante }: { id: string; variante?: s
                             </span>
                           </span>
                           <span className="px-2.5 py-2 text-[13px] leading-[1.35] font-medium">{variante.name}</span>
-                        </Link>
+                        </button>
                       </motion.div>
                     ))}
                   </div>
                 </div>
               ) : null}
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3 max-[957px]:-order-1">
                 <Link
                   href={`/${modell.id}/gestalten${design ? `?variante=${design.id}` : ''}`}
                   className={cn(KNOPF, 'min-h-14 px-8 text-[17px]')}
@@ -148,7 +159,15 @@ export default function Modellseite({ id, variante }: { id: string; variante?: s
                   Jetzt gestalten
                   <PfeilRechts />
                 </Link>
-                <span className="text-[14.5px] text-[#6b706c]">Du kannst jederzeit deinen Assistenten fragen.</span>
+                {ASSISTENT_DA ? (
+                  <span className="text-[14.5px] text-[#6b706c]">Du kannst jederzeit deinen Assistenten fragen.</span>
+                ) : (
+                  // (on a phone the announcement at the bottom would cover the designs)
+                  <span className="hidden items-center gap-2.5 text-[14.5px] text-[#6b706c] max-[560px]:flex">
+                    Schuh-Assistent
+                    <KommtBald />
+                  </span>
+                )}
               </div>
               {/* the 3D shoe comes with the next click: its file is fetched while this page is read */}
               {modell.drei ? <link rel="prefetch" as="fetch" crossOrigin="anonymous" href={modell.drei.stage.url} /> : null}
@@ -216,7 +235,7 @@ export function NichtGefunden() {
     <div className="grid flex-1 place-items-center px-5 py-24 text-center">
       <div className="flex flex-col items-center gap-5">
         <h1 className="text-[28px] font-semibold">Dieses Modell gibt es nicht mehr</h1>
-        <p className="text-[#5b605c]">Schau dich in der Kollektion um – oder frag deinen Assistenten.</p>
+        <p className="text-[#5b605c]">Schau dich in der Kollektion um.</p>
         <Link href="/" className={KNOPF}>
           Zur Kollektion
         </Link>

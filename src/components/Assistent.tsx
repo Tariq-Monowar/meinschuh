@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, ArrowUp, Check, Loader2, Mic, RotateCcw, Sparkle
 import { cn } from '@/lib/utils';
 import {
   ankommen,
+  ASSISTENT_DA,
   fragen,
   gestaltenUrl,
   neu,
@@ -79,7 +80,11 @@ export default function Assistent() {
   return (
     <>
       <AnimatePresence>
-        {!offen && !kontext ? <Starter key="starter" weiter={zustand.nachrichten.length > 0} /> : null}
+        {offen || kontext ? null : ASSISTENT_DA ? (
+          <Starter key="starter" weiter={zustand.nachrichten.length > 0} />
+        ) : (
+          <Ankuendigung key="ankuendigung" />
+        )}
       </AnimatePresence>
       <AnimatePresence>
         {/* (in the configurator of a wide page the configurator shows it in its own column) */}
@@ -104,8 +109,8 @@ export function Orb({ groesse = 36, aktiv = false, className }: { groesse?: numb
   );
 }
 
-function Starter({ weiter }: { weiter: boolean }) {
-  // (further down only the round sign stays: the words would cover the shoes)
+/** The page has been scrolled away from its top */
+function useUnterwegs() {
   const [unterwegs, setUnterwegs] = useState(false);
   useEffect(() => {
     const pruefe = () => setUnterwegs(window.scrollY > 240);
@@ -113,6 +118,36 @@ function Starter({ weiter }: { weiter: boolean }) {
     window.addEventListener('scroll', pruefe, { passive: true });
     return () => window.removeEventListener('scroll', pruefe);
   }, []);
+  return unterwegs;
+}
+
+/** „Kommt bald“, small and quiet */
+export function KommtBald() {
+  return (
+    <span className="flex-none rounded-full bg-[#f1efea] px-2.5 py-1 text-[12.5px] font-medium text-[#5b605c]">Kommt bald</span>
+  );
+}
+
+/** In the assistant's place while it is only announced: nothing to tap, and gone once the customer scrolls to the shoes */
+function Ankuendigung() {
+  return useUnterwegs() ? null : (
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: 12 }}
+      transition={SANFT}
+      className="fixed right-5 bottom-5 z-40 flex items-center gap-3 rounded-full bg-white py-2 pr-3 pl-2 text-[15.5px] font-medium text-[#5b605c] shadow-[0_2px_6px_rgba(0,0,0,.04),0_10px_28px_rgba(31,36,33,.1)] max-[560px]:hidden"
+    >
+      <Orb groesse={36} className="opacity-60" />
+      Schuh-Assistent
+      <KommtBald />
+    </motion.div>
+  );
+}
+
+function Starter({ weiter }: { weiter: boolean }) {
+  // (further down only the round sign stays: the words would cover the shoes)
+  const unterwegs = useUnterwegs();
   return (
     <motion.button
       type="button"

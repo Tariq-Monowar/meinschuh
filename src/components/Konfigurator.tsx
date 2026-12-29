@@ -9,8 +9,8 @@ import { useColorCard } from '@/lib/farbkarte';
 import { useLaufsohlen } from '@/lib/sohlen';
 import { cn } from '@/lib/utils';
 import { blickAuf, stelleVon, type Blick, type Stelle } from './ansichten';
-import { AssistentAngedockt, Orb } from './Assistent';
-import { anmelden, neu as neuerChat, oeffnen, schliessen, setzeTiefe, useAssistent, type Kontext } from './assistentChat';
+import { AssistentAngedockt, KommtBald, Orb } from './Assistent';
+import { anmelden, ASSISTENT_DA, neu as neuerChat, oeffnen, schliessen, setzeTiefe, useAssistent, type Kontext } from './assistentChat';
 import { aussehen, sohleIn3d } from './aussehen';
 import { KNOPF, KNOPF_HELL, Lederstueck, PfeilLinks, PfeilRechts, Vor, Zurueck, useSchmal } from './bausteine';
 import Buehne3d, { type Buehne3dGriff } from './Buehne3d';
@@ -461,7 +461,15 @@ function Gestalten({ modell, variante, vorlage }: { modell: Modell; variante: st
           >
           <Fortschritt schritt={stand.schritt} besucht={stand.besucht} onSchritt={gehe} />
           <div className="px-5 pt-1 pb-3">
-            <KiLeiste laeuft={kiArbeitet} />
+            {ASSISTENT_DA ? (
+              <KiLeiste laeuft={kiArbeitet} />
+            ) : (
+              <div className="flex items-center gap-3 rounded-full border border-[#efece6] bg-[#faf9f7] py-1.5 pr-2.5 pl-1.5 text-[15px] text-[#5b605c]">
+                <Orb groesse={34} className="opacity-60" />
+                <span className="min-w-0 flex-1 truncate">Schuh-Assistent</span>
+                <KommtBald />
+              </div>
+            )}
           </div>
           <div
             ref={rollen}
@@ -531,14 +539,16 @@ function Gestalten({ modell, variante, vorlage }: { modell: Modell; variante: st
                 </button>
               ) : null}
               {/* (on a narrow page the assistant opens from here: the bar at the top has scrolled away) */}
-              <button
-                type="button"
-                onClick={oeffnen}
-                aria-label="Assistent fragen"
-                className={cn(KNOPF_HELL, 'hidden min-h-14 w-14 flex-none px-0 max-[980px]:inline-flex')}
-              >
-                <Orb groesse={34} aktiv={kiArbeitet} />
-              </button>
+              {ASSISTENT_DA ? (
+                <button
+                  type="button"
+                  onClick={oeffnen}
+                  aria-label="Assistent fragen"
+                  className={cn(KNOPF_HELL, 'hidden min-h-14 w-14 flex-none px-0 max-[980px]:inline-flex')}
+                >
+                  <Orb groesse={34} aktiv={kiArbeitet} />
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={weiter}

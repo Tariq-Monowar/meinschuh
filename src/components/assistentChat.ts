@@ -70,6 +70,12 @@ export interface Kontext {
   befehl?: (art: Befehl) => Antwort | null;
 }
 
+/**
+ * The assistant is announced only („Kommt bald“, client's wish of 29.12.2026: it does not work well enough yet). true
+ * brings it back everywhere: start page, shoe page and configurator.
+ */
+export const ASSISTENT_DA: boolean = false;
+
 export type Art = 'suchen' | 'gestalten' | 'oeffnen';
 
 interface Zustand {
