@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from '@/lib/router';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, Footprints, Palette, Ruler, Rotate3d, Scissors } from 'lucide-react';
+import { ArrowRight, Footprints, Palette, Ruler, Rotate3d } from 'lucide-react';
 import { useColorCard } from '@/lib/farbkarte';
 import { cn } from '@/lib/utils';
 import { Schimmer } from './Assistent';
@@ -19,12 +19,14 @@ const SPALTE = 'mx-auto w-full max-w-[1280px] px-[max(4vw,16px)]';
 const KATEGORIEN = ['Sneaker', 'Knöchelhoch', 'Halbschuhe', 'Sandalen'];
 const WECHSEL_MS = 4200;
 
-/** From the first tap to the finished shoe, in this order; `du`: the customer does it here, the rest is done for them */
 const ABLAUF = [
-  { Zeichen: Footprints, du: true, titel: 'Modell wählen', text: 'Such dir aus der Kollektion den Schuh aus, der dir gefällt.' },
-  { Zeichen: Palette, du: true, titel: 'Selbst gestalten', text: 'Leder, Farben und Sohle. Jede Änderung siehst du sofort am Schuh.' },
-  { Zeichen: Ruler, du: false, titel: 'Maß nehmen', text: 'Dein Techniker bekommt deinen Entwurf, misst deinen Fuß und plant den Aufbau mit dir.' },
-  { Zeichen: Scissors, du: false, titel: 'Für dich gefertigt', text: 'Nach deinem Maß, mit italienischem Leder, das direkt aus Italien kommt.' },
+  { Zeichen: Footprints, titel: 'Modell wählen', text: 'Such dir deinen Schuh aus der Kollektion aus.' },
+  { Zeichen: Palette, titel: 'Leder und Farben gestalten', text: 'Live am Schuh, jede Änderung sofort sichtbar.' },
+  {
+    Zeichen: Ruler,
+    titel: 'Nach Maß gefertigt',
+    text: 'Aus italienischem Leder, direkt aus Italien. Dein Techniker nimmt Maß und plant den Aufbau mit dir.',
+  },
 ];
 
 type Sortierung = 'beliebt' | 'name' | 'preis';
@@ -123,7 +125,26 @@ export default function Startseite() {
 
       <Auftakt modelle={kollektion.modelle} />
 
-      <Ablauf />
+      <section className={cn(SPALTE, 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-3.5 py-10')}>
+        {ABLAUF.map(({ Zeichen, titel, text }, i) => (
+          <motion.div
+            key={titel}
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: '-40px' }}
+            transition={{ duration: 0.45, delay: i * 0.08, ease: [0.2, 0.8, 0.2, 1] }}
+            className="flex items-start gap-4 rounded-[24px] border border-[#efece6] bg-white p-5"
+          >
+            <span className="grid size-12 flex-none place-items-center rounded-full bg-[#f3f1ed] text-[#1f2421]">
+              <Zeichen aria-hidden className="size-5.5" strokeWidth={1.7} />
+            </span>
+            <span className="leading-snug">
+              <b className="block text-[17px] font-semibold">{titel}</b>
+              <span className="mt-0.5 block text-[15.5px] text-[#5b605c]">{text}</span>
+            </span>
+          </motion.div>
+        ))}
+      </section>
 
       <Kollektion kollektion={kollektion} filter={filter} aendern={aendern} />
 
@@ -134,55 +155,6 @@ export default function Startseite() {
         </div>
       </footer>
     </>
-  );
-}
-
-/** The way to the shoe: four steps on one line, dark where the customer acts. On a phone the line runs down. */
-function Ablauf() {
-  return (
-    <section className={cn(SPALTE, 'py-[clamp(48px,6vw,84px)]')} aria-labelledby="ablauf">
-      <h2 id="ablauf" className="text-[clamp(26px,2.6vw,34px)] font-semibold tracking-[-.01em]">
-        So entsteht dein Maßschuh
-      </h2>
-      <ol className="mt-7 grid min-[821px]:mt-9 min-[821px]:grid-cols-4">
-        {ABLAUF.map(({ Zeichen, du, titel, text }, i) => (
-          <motion.li
-            key={titel}
-            initial={{ opacity: 0, y: 14 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-40px' }}
-            transition={{ duration: 0.45, delay: i * 0.1, ease: [0.2, 0.8, 0.2, 1] }}
-            className="relative flex gap-5 pb-9 last:pb-0 min-[821px]:flex-col min-[821px]:gap-6 min-[821px]:pr-7 min-[821px]:pb-0"
-          >
-            {/* the line to the next step: drawn through where the customer acts, dotted from the hand-over on */}
-            {i < ABLAUF.length - 1 ? (
-              <span
-                aria-hidden
-                className={cn(
-                  'absolute top-14 bottom-0 left-7 border-l-2 min-[821px]:top-7 min-[821px]:right-0 min-[821px]:bottom-auto min-[821px]:left-14 min-[821px]:border-t-2 min-[821px]:border-l-0',
-                  du && ABLAUF[i + 1].du ? 'border-[#1f2421]' : 'border-dashed border-[#c9c5bb]'
-                )}
-              />
-            ) : null}
-            <span
-              className={cn(
-                'relative grid size-14 flex-none place-items-center rounded-full',
-                du ? 'bg-[#1f2421] text-white' : 'border-2 border-[#c9c5bb] bg-white text-[#1f2421]'
-              )}
-            >
-              <Zeichen aria-hidden className="size-6" strokeWidth={1.7} />
-            </span>
-            <div>
-              <span className="text-[13.5px] text-[#6b706c]">{du ? 'Das machst du hier' : 'Das machen wir für dich'}</span>
-              <h3 className="mt-0.5 text-[19px] leading-snug font-semibold">
-                {i + 1}. {titel}
-              </h3>
-              <p className="mt-1.5 max-w-[34ch] text-[15.5px] leading-normal text-[#4b504c]">{text}</p>
-            </div>
-          </motion.li>
-        ))}
-      </ol>
-    </section>
   );
 }
 
