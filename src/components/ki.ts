@@ -3,10 +3,11 @@ import { LACE_COLORS, type CardLeather, sameLeather } from '@/lib/leder';
 import type { CardColor } from '@/lib/farbkarte';
 import type { Stelle } from './ansichten';
 import { KLETT, MAX_LEDER, NAEHTE, TECHNIKER, gruppenVon, vonVariante, type Entwurf, type Ledergruppe } from './entwurf';
-import { BODENFARBEN, MATERIALIEN, bodenName, deutsch, lederName, materialVon, zeilenLeder } from './farben';
+import { BODENFARBEN, MATERIALIEN, deutsch, lederName, materialVon, zeilenLeder } from './farben';
 import { futterName } from './futter';
 import { sohlenTexte, sohlenfarbe } from './laufsohlen';
 import { ORIGINAL, type Bodenfarben, type Modell } from './modelle';
+import { LEDERRAHMEN, istLederrahmen, rahmenFuer, rahmenName } from './rahmen';
 import { ANZAHL, BREITE, RIEMEN } from './SchrittDetails';
 
 /**
@@ -117,7 +118,11 @@ export function kiAnfrage(wish: string, verlauf: { role: 'kunde' | 'ki'; text: s
     klett: modell.klett ? KLETT_WAHL : null,
     naehte: NAEHTE,
     futter: (futter ?? []).map((farbe) => ({ id: farbe.id, name: futterName(farbe) })),
-    boden: BODENFARBEN.map(({ name, label }) => ({ name, label: label ?? name })),
+    boden: [
+      ...BODENFARBEN.map(({ name, label }) => ({ name, label: label ?? name })),
+      // (only when it is asked for: every word sent costs)
+      ...(/rahmen|welt|frame/i.test(wish) ? LEDERRAHMEN.map((name) => ({ name, label: name })) : []),
+    ],
     sohlen: (sohlen ?? []).map((eintrag) => ({
       id: String(eintrag.item.id),
       name: eintrag.item.name,
@@ -243,11 +248,18 @@ export function kiAnwenden(antwort: KiAntwort, lage: KiLage) {
   }
 
   if (antwort.boden) {
-    const neu = Object.fromEntries(Object.entries(antwort.boden).filter(([, name]) => name)) as Partial<Bodenfarben>;
+    // (leather only for the Rahmen; and that only as it can be made)
+    const neu = Object.fromEntries(
+      Object.entries(antwort.boden).flatMap(([schicht, name]) => {
+        if (!name) return [];
+        if (schicht === 'rahmen') return [[schicht, rahmenFuer(name)]];
+        return istLederrahmen(name) ? [] : [[schicht, name]];
+      })
+    ) as Partial<Bodenfarben>;
     const boden = { ...basis.boden, ...neu };
     if (Object.keys(neu).length) {
       Object.assign(aenderung, { boden, bodenSelbst: true });
-      const namen = [...new Set(Object.values(neu))].map((name) => bodenName(name));
+      const namen = [...new Set(Object.values(neu))].map((name) => rahmenName(name));
       zeilen.push(`Boden → ${namen.join(', ')}`);
       stellen.push('boden');
     }

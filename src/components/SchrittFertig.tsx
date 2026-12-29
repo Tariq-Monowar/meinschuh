@@ -4,6 +4,7 @@ import type { CardColor } from '@/lib/farbkarte';
 import { Lederstueck, Punkt, Ueberschrift } from './bausteine';
 import { TECHNIKER, type Entwurf, type EntwurfSteuerung, type Ledergruppe } from './entwurf';
 import { bodenHex, bodenName, lederName } from './farben';
+import { rahmenName } from './rahmen';
 import { futterName, futterWahl } from './futter';
 import { gewaehlteSohle, sohlenHex, sohlenfarbe } from './laufsohlen';
 import type { Modell } from './modelle';
@@ -53,7 +54,7 @@ export default function SchrittFertig({
     { titel: 'Details', text: detailText(modell, jetzt, futterfarben), punkt: null, schritt: 1 },
     {
       titel: 'Boden',
-      text: `Rahmen ${bodenName(jetzt.boden.rahmen)}, Zwischensohle ${bodenName(jetzt.boden.zwischensohle)}, Absatzkeil ${bodenName(jetzt.boden.absatzkeil)}`,
+      text: `Rahmen ${rahmenName(jetzt.boden.rahmen)}, Zwischensohle ${bodenName(jetzt.boden.zwischensohle)}, Absatzkeil ${bodenName(jetzt.boden.absatzkeil)}`,
       punkt: <Punkt farbe={bodenHex(jetzt.boden.zwischensohle)} />,
       schritt: 2,
     },

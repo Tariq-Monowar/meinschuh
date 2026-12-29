@@ -1,10 +1,11 @@
 import { LACE_LOOK, leatherFinish, leatherLook } from '@/lib/shoe3d/leatherLooks';
-import type { EvaLayer, Outsole, SoleChoice } from '@/lib/shoe3d/sole/soleData';
+import type { EvaLayer, Outsole, SoleChoice, Welt } from '@/lib/shoe3d/sole/soleData';
 import type { PartFinish } from '@/lib/shoe3d/types';
 import { laceColor, sameLeather } from '@/lib/leder';
 import { TECHNIKER, type Entwurf } from './entwurf';
 import { bodenHex } from './farben';
 import { ORIGINAL, type Bodenfarben, type Modell } from './modelle';
+import { rahmenLook } from './rahmen';
 
 /** What the parts of the 3D shoe's upper wear; a part left out keeps the look the shoe is delivered with. */
 export function aussehen({ drei, varianten: [original] }: Modell, entwurf: Entwurf) {
@@ -39,8 +40,10 @@ const ERSTE_LAUFSOHLE: Outsole = { id: 'netzprofil', color: '#1c1c1d', mm: 6 };
 export function sohlenschichten({ boden, bild: { aufbau, boden: imDesign } }: Pick<Entwurf, 'boden' | 'bild'>) {
   const wieDesign = (schicht: keyof Bodenfarben) => (aufbau && imDesign?.[schicht] === boden[schicht] ? aufbau : null);
   const einfarbig = (name: string): EvaLayer[] => [{ color: bodenHex(name), mm: null }];
+  const eigen = wieDesign('rahmen');
+  const rahmen: Welt = eigen ? { color: eigen.rahmen, material: 'eva', style: 'glatt' } : rahmenLook(boden.rahmen);
   return {
-    rahmen: wieDesign('rahmen')?.rahmen ?? bodenHex(boden.rahmen),
+    rahmen,
     zwischensohle:
       wieDesign('zwischensohle')?.zwischensohle.map(({ farbe, mm }): EvaLayer => ({ color: farbe, mm })) ??
       einfarbig(boden.zwischensohle),
@@ -68,7 +71,7 @@ export function sohleIn3d({ drei, varianten: [original] }: Modell, entwurf: Pick
     heelOuterMm: 0,
     midsole: zwischensohle,
     heel: [{ color: absatzkeil, mm: null }],
-    welt: { color: rahmen, material: 'eva', style: 'glatt' },
+    welt: rahmen,
     outsole: laufsohle ?? { ...ERSTE_LAUFSOHLE, color: aufbau?.laufsohle ?? sohle ?? original.sohle ?? ERSTE_LAUFSOHLE.color },
   };
 }
