@@ -13,12 +13,10 @@ interface Sheet {
   height: number;
   /** A drawn picture repeats as it is; a photo is tiled mirrored, so its edges meet. */
   seamless?: true;
-  /** Of its picture file; 1 when left out. */
-  version?: number;
 }
 const TREADS: Record<OutsoleId, Sheet | null> = {
-  'astro-star': { width: 56, height: 48.49, seamless: true, version: 2 },
-  'safe-walking-7120': { width: 48, height: 41.56, seamless: true, version: 2 },
+  'astro-star': { width: 56, height: 48.49, seamless: true },
+  'safe-walking-7120': { width: 48, height: 41.56, seamless: true },
   trekking: { width: 76, height: 56.7 },
   netzprofil: { width: 90, height: 67.5 },
   'zeus-su621': null,
@@ -30,6 +28,16 @@ const TREADS: Record<OutsoleId, Sheet | null> = {
   'roccia-1136-caramel': null,
   'gloxi-cut-9105': null,
   'eton-2055': null,
+};
+
+/** Pictures rendered from the tread's real geometry (scripts/); the others are the catalogue's photos (Zegama: its badge cleaned). */
+const VERSION: Partial<Record<OutsoleId, number>> = {
+  'astro-star': 2,
+  'safe-walking-7120': 2,
+  zegama: 2,
+  'roccia-newflex': 2,
+  'roccia-1136': 2,
+  'roccia-1136-caramel': 2,
 };
 
 /** Fine closed-cell grain of ground EVA; one tile is 26 mm wide. */
@@ -84,8 +92,11 @@ const WELT_LOOK: Record<Welt['material'], { roughness: number; specular: number;
  * paints a new picture for every colour, pixel by pixel; on the graphics chip a colour costs nothing.)
  */
 const TREAD_FRAGMENT = /* glsl */ `
-	float lug = texture2D( map, vMapUv ).r;
+	vec3 picture = texture2D( map, vMapUv ).rgb;
+	float lug = picture.r;
 	vec3 rubber = uRubber * mix( uGroove, 1.04, lug ) + uShine * max( 0.0, lug - 0.32 );
+	// (the maker's yellow badge keeps its colour on every rubber)
+	rubber = mix( rubber, picture, smoothstep( 0.25, 0.45, picture.r - picture.b ) );
 	diffuseColor.rgb *= sRGBTransferEOTF( vec4( clamp( rubber, 0.0, 1.0 ), 1.0 ) ).rgb;`;
 
 /** EVA and rubber of the built sole. */
@@ -94,7 +105,7 @@ export class SoleMaterials {
   /** The outsole's cut edge. */
   readonly rubber: THREE.MeshPhysicalMaterial;
   private readonly tread = new THREE.MeshPhysicalMaterial({
-    roughness: 0.72,
+    roughness: 0.6,
     specularIntensity: 0.7,
     bumpScale: 1.6 * MM,
   });
@@ -176,7 +187,8 @@ export class SoleMaterials {
     const light = 0.2126 * uRubber.value.x + 0.7152 * uRubber.value.y + 0.0722 * uRubber.value.z;
     uGroove.value = 0.62 + 0.2 * light * light;
     uShine.value = 0.3725 * (1 - light) * (1 - light);
-    this.tread.color.setScalar(1 + 0.8 * light * light);
+    // (hardly any light comes from the floor: black rubber takes more of it, or its tread is not to be seen)
+    this.tread.color.setScalar(1 + 0.8 * light * light + 1.6 * (1 - light) ** 4);
     if (id !== this.id) {
       this.id = id;
       this.underside = this.load(id);
@@ -186,13 +198,12 @@ export class SoleMaterials {
 
   private async load(id: OutsoleId): Promise<THREE.Material> {
     const sheet = TREADS[id];
-    const { width, height, seamless, version = 1 } = sheet ?? {
+    const { width, height, seamless } = sheet ?? {
       width: 1,
       height: 1,
       seamless: true,
-      version: 1,
     };
-    const args = [`${FOLDER}/${id}-v${version}.webp`, 'height', !seamless] as const;
+    const args = [`${FOLDER}/${id}-v${VERSION[id] ?? 1}.webp`, 'height', !seamless] as const;
     const picture = await this.textures.use(...args).catch(() => null);
     const release = () => this.textures.release(...args);
     if (id !== this.id) {
