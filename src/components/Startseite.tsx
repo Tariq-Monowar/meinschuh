@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import Link from '@/lib/router';
 import { motion } from 'motion/react';
 import { ArrowRight, ChevronDown, Footprints, Palette, Ruler } from 'lucide-react';
@@ -354,7 +354,10 @@ function Kollektion({
   aendern: (teil: Partial<Filter>) => void;
 }) {
   const { wer, kategorie, nur3d, sortierung } = filter;
-  const leiste = useRef<HTMLDivElement>(null);
+  /** The large filter; once it has gone up behind the header, a slim one stays in its place */
+  const gross = useRef<HTMLDivElement>(null);
+  const liste = useRef<HTMLDivElement>(null);
+  const schmal = useVorbei(gross, liste);
 
   /** What the other filters leave, of every category: the numbers beside the categories say what a click shows */
   const passend = useMemo(
@@ -382,62 +385,120 @@ function Kollektion({
   );
   const anzahl = gruppen.reduce((summe, { schuhe }) => summe + schuhe.length, 0);
   const looks = useMemo(() => ersteLooks(modelle), [modelle]);
+  /** For whom, with the number of shoes a tap shows */
+  const wer3 = useMemo(() => {
+    const davon = modelle.filter((modell) => (kategorie === 'Alle' || modell.kategorie === kategorie) && (!nur3d || modell.drei));
+    return WER.map(({ wert, text }) => ({
+      wert,
+      text,
+      anzahl: wert ? davon.filter((modell) => modell.geschlecht.includes(wert)).length : davon.length,
+    }));
+  }, [modelle, kategorie, nur3d]);
+  /** Every category with one of its shoes: a picture says „Knöchelhoch“ quicker than the word */
+  const arten = useMemo(() => {
+    const bilder = new Map(
+      kategorien.map(({ name }) => {
+        const schuhe = passend.filter((modell) => modell.kategorie === name);
+        const schuh = schuhe[Math.floor(schuhe.length / 2)];
+        return [name, schuh ? (looks.get(schuh.id)?.bild ?? schuh.foto) : ''];
+      })
+    );
+    const alle = [...bilder.values()].filter(Boolean).slice(0, 4);
+    return kategorien.map(({ name, anzahl }) => ({
+      wert: name,
+      text: name === 'Alle' ? 'Alle Modelle' : name,
+      anzahl,
+      bilder: name === 'Alle' ? alle : [bilder.get(name) ?? ''].filter(Boolean),
+    }));
+  }, [kategorien, passend, looks]);
 
   /** Another category from far down the list: its first shoes, not somewhere in its middle */
   const waehle = (name: string) => {
     aendern({ kategorie: name });
-    const steht = leiste.current && leiste.current.getBoundingClientRect().top <= 80;
-    if (steht) requestAnimationFrame(() => document.getElementById('modelle')?.scrollIntoView({ behavior: 'instant' }));
+    if (schmal) requestAnimationFrame(() => document.getElementById('modelle')?.scrollIntoView({ behavior: 'instant' }));
   };
 
   return (
     <section id="kollektion" className="scroll-mt-14 pt-8 pb-16 min-[860px]:pt-10">
-      <div className={cn(SPALTE, 'flex flex-wrap items-end justify-between gap-x-10 gap-y-5')}>
-        <div>
-          <h2 className="text-[clamp(30px,3.1vw,44px)] leading-[1.08] font-bold tracking-[-.025em]">Unsere Kollektion</h2>
-          <p className="mt-2 text-[15.5px] text-[#5b605c] min-[860px]:text-[17px]">
-            Such dir ein Modell aus und probier die Farben gleich hier.
-          </p>
+      <div ref={gross} className={SPALTE}>
+        <h2 className="text-[16px] font-medium text-[#5b605c] min-[860px]:text-[18px]">Unsere Kollektion</h2>
+        <div role="group" aria-label="Für wen" className="mt-2 flex flex-wrap gap-x-5 gap-y-1 min-[860px]:mt-3 min-[860px]:gap-x-9">
+          {wer3.map(({ wert, text, anzahl: davon }) => {
+            const on = wert === wer;
+            return (
+              <button
+                key={text}
+                type="button"
+                aria-pressed={on}
+                onClick={() => aendern({ wer: wert })}
+                className={cn(
+                  'group/wer flex cursor-pointer items-start pb-1 text-[clamp(33px,5vw,60px)] leading-[1.1] font-bold tracking-[-.03em] transition-colors duration-200',
+                  on ? 'text-[#1f2421]' : 'text-[#a3a49f] hover:text-[#1f2421]'
+                )}
+              >
+                <span
+                  className={cn(
+                    'bg-[linear-gradient(currentColor,currentColor)] bg-[position:0_100%] bg-no-repeat pb-1 transition-[background-size] duration-300 ease-out',
+                    on ? 'bg-[length:100%_3px]' : 'bg-[length:0_3px]'
+                  )}
+                >
+                  {text}
+                </span>
+                <span className="mt-1 ml-1 text-[12px] leading-none font-medium tracking-normal tabular-nums min-[860px]:mt-2 min-[860px]:ml-1.5 min-[860px]:text-[15px]">
+                  {davon || ''}
+                </span>
+              </button>
+            );
+          })}
         </div>
-        <Werkzeuge filter={filter} aendern={aendern} className="max-[1099px]:hidden" />
+
+        <div className="mt-6 flex flex-wrap items-end justify-between gap-x-8 gap-y-4 min-[860px]:mt-9">
+          <Arten arten={arten} wert={kategorie} onWert={waehle} />
+          <Werkzeuge filter={filter} aendern={aendern} className="max-[859px]:w-full max-[859px]:justify-between min-[860px]:ml-auto" />
+        </div>
       </div>
 
-      <div className="mt-5 border-b border-[#e6e2da] min-[860px]:hidden">
-        <Reiter
-          name="Für wen"
-          werte={WER}
-          wert={wer}
-          onWert={(neu) => aendern({ wer: neu })}
-          className={cn(SPALTE, 'gap-0 *:flex-1')}
-        />
-      </div>
-      {/* stays in view: 30 shoes and more are a long way */}
-      <div ref={leiste} className="sticky top-15 z-20 border-b border-[#e6e2da] bg-[#fbfaf8] min-[701px]:top-18 min-[860px]:mt-7">
-        <div className={cn(SPALTE, 'flex items-center gap-x-8')}>
-          <Reiter
-            name="Für wen"
-            werte={WER}
-            wert={wer}
-            onWert={(neu) => aendern({ wer: neu })}
-            className="flex-none max-[859px]:hidden"
-          />
-          <span aria-hidden className="h-5 w-px flex-none bg-[#d5d0c6] max-[859px]:hidden" />
+      {/* the same choice in one slim line while the shoes go by: 30 of them and more are a long way */}
+      <div
+        inert={!schmal}
+        className={cn(
+          'fixed inset-x-0 top-15 z-20 border-b border-[#e6e2da] bg-[#fbfaf8] transition-[translate,visibility] duration-250 ease-out min-[701px]:top-18',
+          schmal ? '' : 'invisible -translate-y-full'
+        )}
+      >
+        <div className={cn(SPALTE, 'flex items-center justify-between gap-x-6')}>
+          <Reiter name="Für wen" werte={WER} wert={wer} onWert={(neu) => aendern({ wer: neu })} className="flex-none max-[859px]:gap-5" />
           <Reiter
             name="Kategorie"
-            werte={kategorien.map(({ name, anzahl }) => ({ wert: name, text: name === 'Alle' ? 'Alle Modelle' : name, anzahl }))}
+            werte={arten}
             wert={kategorie}
             onWert={(name) => waehle(name ?? 'Alle')}
-            className="min-w-0 overflow-x-auto [scrollbar-width:none] max-[859px]:-mx-4 max-[859px]:px-4 [&::-webkit-scrollbar]:hidden"
+            className="min-w-0 overflow-x-auto [scrollbar-width:none] max-[859px]:hidden [&::-webkit-scrollbar]:hidden"
           />
+          {/* (a phone has no room for all the words: its own list opens under the thumb) */}
+          <label className="relative min-w-0 min-[860px]:hidden">
+            <span className="sr-only">Kategorie</span>
+            <select
+              value={kategorie}
+              onChange={(event) => waehle(event.target.value)}
+              className="h-13 max-w-full cursor-pointer appearance-none truncate bg-transparent pr-6 text-right text-[16px] font-medium text-[#1f2421]"
+            >
+              {arten.map(({ wert, text }) => (
+                <option key={wert} value={wert}>
+                  {text}
+                </option>
+              ))}
+            </select>
+            <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-0 size-4 -translate-y-1/2" strokeWidth={1.8} />
+          </label>
         </div>
       </div>
-      <div className={SPALTE}>
-        <Werkzeuge filter={filter} aendern={aendern} className="justify-between pt-3 min-[1100px]:hidden" />
+      <div ref={liste} className={SPALTE}>
         <span className="sr-only" aria-live="polite">
           {modelle.length || fertig ? `${anzahl} ${anzahl === 1 ? 'Modell' : 'Modelle'}` : 'Kollektion wird geladen …'}
         </span>
 
-        <div id="modelle" className="scroll-mt-30 min-[701px]:scroll-mt-33">
+        <div id="modelle" className="scroll-mt-28 min-[701px]:scroll-mt-31">
           {gruppen.map(({ name, schuhe }) => (
             <div key={name} className="pt-5 not-first:pt-14 min-[860px]:pt-6 min-[860px]:not-first:pt-22">
               <h3 className="mb-3.5 flex items-baseline gap-2.5 text-[23px] leading-tight font-bold tracking-[-.02em] min-[860px]:mb-5 min-[860px]:text-[30px]">
@@ -481,6 +542,92 @@ function Kollektion({
         )}
       </div>
     </section>
+  );
+}
+
+/** True while the list is on the screen and the large filter above it is not */
+function useVorbei(gross: RefObject<HTMLElement | null>, liste: RefObject<HTMLElement | null>) {
+  const [vorbei, setVorbei] = useState(false);
+  useEffect(() => {
+    const pruefe = () => {
+      const [oben, unten] = [gross.current?.getBoundingClientRect().bottom, liste.current?.getBoundingClientRect().bottom];
+      // (header and slim line together: it comes as soon as it covers the last of the large one)
+      const kante = window.innerWidth > 700 ? 126 : 114;
+      setVorbei(oben !== undefined && unten !== undefined && oben < kante && unten > 260);
+    };
+    pruefe();
+    window.addEventListener('scroll', pruefe, { passive: true });
+    window.addEventListener('resize', pruefe);
+    return () => {
+      window.removeEventListener('scroll', pruefe);
+      window.removeEventListener('resize', pruefe);
+    };
+  }, [gross, liste]);
+  return vorbei;
+}
+
+/** The kinds of shoes, each with a shoe of that kind */
+function Arten({
+  arten,
+  wert,
+  onWert,
+}: {
+  arten: { wert: string; text: string; anzahl: number; bilder: string[] }[];
+  wert: string;
+  onWert: (wert: string) => void;
+}) {
+  const bilder = [...new Set(arten.flatMap((art) => art.bilder))];
+  const lagen = useSchuhlagen(bilder, true);
+  const schuh = (bild: string) => {
+    const lage = lagen[bilder.indexOf(bild)];
+    return (
+      <span key={bild} style={{ aspectRatio: 1 / HOECHSTER }} className="relative w-full">
+        <img
+          {...fotoQuelle(bild, '130px')}
+          alt=""
+          draggable={false}
+          style={lage ? gleichGross(lage) : undefined}
+          className={cn(
+            'absolute mix-blend-multiply brightness-[1.03]',
+            lage ? 'h-auto max-w-none' : 'inset-x-[8%] inset-y-0 h-full w-[84%] object-contain'
+          )}
+        />
+      </span>
+    );
+  };
+  return (
+    <div
+      role="group"
+      aria-label="Kategorie"
+      className="flex gap-2 overflow-x-auto [scrollbar-width:none] max-[859px]:-mx-4 max-[859px]:px-4 min-[860px]:gap-3 [&::-webkit-scrollbar]:hidden"
+    >
+      {arten.map((art) => {
+        const on = art.wert === wert;
+        return (
+          <button
+            key={art.wert}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onWert(art.wert)}
+            className="group/art w-26 flex-none cursor-pointer text-left min-[860px]:w-33"
+          >
+            <span
+              className={cn(
+                'isolate grid aspect-[4/3] place-items-center overflow-hidden rounded-xl bg-[#f1f0ed] transition-colors duration-200 group-hover/art:bg-[#e9e7e2]',
+                art.bilder.length > 1 ? 'grid-cols-2 content-center gap-x-1 gap-y-1.5 px-3' : 'px-2.5'
+              )}
+            >
+              {art.bilder.map(schuh)}
+            </span>
+            <span className="mt-2 flex items-baseline gap-1.5 text-[14px] whitespace-nowrap min-[860px]:text-[15px]">
+              <span className={cn(on ? 'font-semibold text-[#1f2421]' : 'text-[#4b504c]')}>{art.text}</span>
+              <span className="text-[12.5px] text-[#6b706c] tabular-nums">{art.anzahl || ''}</span>
+            </span>
+            <span aria-hidden className={cn('mt-1.5 block h-0.5 rounded-full transition-colors', on ? 'bg-[#1f2421]' : 'bg-transparent')} />
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
