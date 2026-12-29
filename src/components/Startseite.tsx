@@ -8,7 +8,7 @@ import { Schimmer } from './Assistent';
 import { KNOPF, Lederstueck, Schalter, TEXTKNOPF, Textknopf } from './bausteine';
 import { ersteLooks } from './auftaktlooks';
 import { lederName, merkeKarte } from './farben';
-import { BEIDE, bildserver, FOTO_KARTE, fotoQuelle, merkeKartenbild, seitenfotoVorladen, type Modell } from './modelle';
+import { BEIDE, FOTO_KARTE, fotoQuelle, merkeKartenbild, seitenfotoVorladen, type Modell } from './modelle';
 import { usePartner } from './partner';
 import { useSeitentitel } from './seitentitel';
 import MeineEntwuerfe from './MeineEntwuerfe';
@@ -571,7 +571,8 @@ function Karte({ modell, erster, allein }: { modell: Modell; erster?: string; al
   const jetzt = gezeigt ?? behalten;
   const look = looks.find(({ id }) => id === jetzt);
   const bilder = looks.length ? looks.filter(({ id }) => alle || id === jetzt) : [{ id: undefined, bild: modell.foto }];
-  const lagen = useSchuhlagen(looks.map(({ bild }) => bild), da);
+// (measured before they are pointed at: the big shoe changes at once)
+    useSchuhlagen(looks.map(({ bild }) => bild), da);
   const behalte = (id: string) => {
     setAlle(true);
     setBehalten(id);
@@ -589,7 +590,7 @@ function Karte({ modell, erster, allein }: { modell: Modell; erster?: string; al
         allein && 'col-span-full min-[560px]:h-105 min-[560px]:justify-between'
       )}
     >
-      <div className="px-3.5 pt-3.5 min-[860px]:pt-6 min-[860px]:pr-20 min-[860px]:pl-6.5">
+      <div className="px-3.5 pt-3.5 min-[860px]:pt-6 min-[860px]:pr-16 min-[860px]:pl-6.5">
         <Link
           // (a look kept here goes along to the shoe's page)
           href={`/${modell.id}${behalten && behalten !== original ? `?variante=${behalten}` : ''}`}
@@ -634,7 +635,7 @@ function Karte({ modell, erster, allein }: { modell: Modell; erster?: string; al
       {/* (a shoe without looks keeps the room free: the shoes of a row stand on one line) */}
       <div
         className={cn(
-          'mt-3 h-13 min-[860px]:mt-5 min-[860px]:h-21',
+          'mt-3 pb-2.5 min-[860px]:mt-5 min-[860px]:pb-5',
           allein && 'min-[560px]:max-w-100',
           allein && looks.length < 2 && 'hidden'
         )}
@@ -643,38 +644,34 @@ function Karte({ modell, erster, allein }: { modell: Modell; erster?: string; al
           <Lookwahl
             name={modell.name}
             looks={looks}
-            weitere={alleLooks.length - looks.length}
-            lagen={lagen}
-            da={da}
             jetzt={jetzt}
             behalten={behalten}
             onZeigen={setGezeigt}
             onBehalten={behalte}
           />
-        ) : null}
+        ) : (
+          <div aria-hidden className="grid grid-cols-3 gap-1.5 px-2.5 min-[860px]:gap-2.5 min-[860px]:px-5">
+            <span className="aspect-[4/3]" />
+          </div>
+        )}
       </div>
 
       <span
         aria-hidden
-        className="absolute top-5 right-5 grid size-11 place-items-center rounded-full border border-[#1f2421]/15 transition-colors duration-200 max-[859px]:hidden [@media(hover:hover)]:group-hover:border-[#1f2421] [@media(hover:hover)]:group-hover:bg-[#1f2421] [@media(hover:hover)]:group-hover:text-white"
+        className="absolute top-7.5 right-6.5 text-[#1f2421]/40 transition-[color,translate] duration-200 max-[859px]:hidden [@media(hover:hover)]:group-hover:translate-x-1 [@media(hover:hover)]:group-hover:text-[#1f2421]"
       >
-        <ArrowRight className="size-4.5" strokeWidth={1.7} />
+        <ArrowRight className="size-5.5" strokeWidth={1.6} />
       </span>
     </article>
   );
 }
 
 const LOOKS_AUF_KARTE = 3;
-/** Height of a small picture, as part of its width */
-const KLEIN = 0.78;
 
-/** The ready looks of a shoe as small pictures of the shoe itself, and how many more there are inside */
+/** The ready looks of a shoe as small pictures of the shoe itself: a tap changes the big one */
 function Lookwahl({
   name,
   looks,
-  weitere,
-  lagen,
-  da,
   jetzt,
   behalten,
   onZeigen,
@@ -682,21 +679,16 @@ function Lookwahl({
 }: {
   name: string;
   looks: { id: string; name: string; bild: string }[];
-  weitere: number;
-  lagen: ReturnType<typeof useSchuhlagen>;
-  /** The big picture is there: now the small ones may load */
-  da: boolean;
   jetzt: string | undefined;
   behalten: string | undefined;
   onZeigen: (id: string | null) => void;
   onBehalten: (id: string) => void;
 }) {
   return (
-    <div className="pointer-events-none relative z-20 flex items-center gap-1.5 px-2.5 min-[860px]:gap-2.5 min-[860px]:px-6.5">
-      <div
-        role="radiogroup"
-        aria-label={`Designs für ${name}`}
-        className="pointer-events-auto flex min-w-0 flex-[3] gap-1.5 min-[860px]:gap-2.5"
+    <div
+      role="radiogroup"
+      aria-label={`Designs für ${name}`}
+      className="relative z-20 grid grid-cols-3 gap-1.5 px-2.5 min-[860px]:gap-2.5 min-[860px]:px-5"
       onKeyDown={(event) => {
         const schritt = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
         if (!schritt) return;
@@ -706,54 +698,30 @@ function Lookwahl({
         (event.currentTarget.children[nr] as HTMLElement).focus();
       }}
     >
-      {looks.map(({ id, name: look, bild }, i) => {
-        const lage = lagen[i];
-        return (
-          <button
-            key={id}
-            type="button"
-            role="radio"
-            aria-checked={id === behalten}
-            aria-label={look}
-            title={look}
-            tabIndex={id === behalten ? 0 : -1}
-            onPointerEnter={(event) => {
-              if (event.pointerType === 'mouse') onZeigen(id);
-            }}
-            onPointerLeave={() => onZeigen(null)}
-            onClick={() => onBehalten(id)}
-            style={{ aspectRatio: 1 / KLEIN }}
-            className={cn(
-              'relative min-w-0 max-w-20 flex-1 cursor-pointer overflow-hidden rounded-lg bg-white outline-none transition-shadow duration-150 focus-visible:shadow-[0_0_0_2px_#1f2421] min-[860px]:rounded-xl',
-              id === jetzt
-                ? 'shadow-[0_0_0_2px_#1f2421]'
-                : id === behalten
-                  ? 'shadow-[0_0_0_2px_rgba(31,36,33,.3)]'
-                  : 'shadow-[0_0_0_1px_rgba(31,36,33,.06)]'
-            )}
-          >
-            {da && lage !== undefined ? (
-              <img
-                src={bildserver(bild, 256)}
-                alt=""
-                draggable={false}
-                style={lage ? gleichGross(lage, KLEIN) : undefined}
-                className={cn('absolute brightness-[1.03]', lage ? 'h-auto max-w-none' : 'inset-[8%] size-[84%] object-contain')}
-              />
-            ) : null}
-          </button>
-        );
-      })}
-      </div>
-      {/* (part of the card: a click goes through to the shoe's page) */}
-      {weitere > 0 ? (
-        <span
-          aria-hidden
-          className="grid max-w-20 flex-1 place-items-center self-stretch rounded-lg text-[14px] font-medium text-[#1f2421] transition-colors min-[860px]:rounded-xl min-[860px]:border min-[860px]:border-[#1f2421]/15 min-[860px]:text-[16px] [@media(hover:hover)]:group-hover:border-[#1f2421]"
+      {looks.map(({ id, name: look, bild }) => (
+        <button
+          key={id}
+          type="button"
+          role="radio"
+          aria-checked={id === behalten}
+          aria-label={look}
+          title={look}
+          tabIndex={id === behalten ? 0 : -1}
+          onPointerEnter={(event) => {
+            if (event.pointerType === 'mouse') onZeigen(id);
+          }}
+          onPointerLeave={() => onZeigen(null)}
+          onClick={() => onBehalten(id)}
+          className={cn(
+            'aspect-[4/3] cursor-pointer overflow-hidden rounded-lg bg-white p-1 outline-none transition-shadow duration-150 focus-visible:shadow-[0_0_0_2px_#1f2421] min-[860px]:rounded-2xl min-[860px]:p-2',
+            id === jetzt
+              ? 'shadow-[0_0_0_1.5px_#1f2421]'
+              : id === behalten && 'shadow-[0_0_0_1.5px_rgba(31,36,33,.3)]'
+          )}
         >
-          +{weitere}
-        </span>
-      ) : null}
+          <img {...fotoQuelle(bild, '110px')} alt="" loading="lazy" draggable={false} className="size-full object-contain" />
+        </button>
+      ))}
     </div>
   );
 }

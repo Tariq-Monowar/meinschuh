@@ -188,6 +188,15 @@ const bodenAus = (boden: Partial<Bodenfarben> | undefined): Bodenfarben => {
   return { rahmen: boden?.rahmen ?? mitte, zwischensohle: mitte, absatzkeil: boden?.absatzkeil ?? mitte };
 };
 
+/** Designs of which this site has a large picture (1200 px, the opening's); the collection's own is only 360 px wide */
+const GROSSE_BILDER: Record<string, string> = {
+  'asti|original': '/start/asti-original-v3.webp',
+  'asti|bianco & blu notte': '/start/asti-bianco-blu-notte-v3.webp',
+  'asti|blu notte & cognac': '/start/asti-blu-notte-cognac-v3.webp',
+};
+const grossesBild = (schuh: string, design: string): string | undefined =>
+  GROSSE_BILDER[`${schuh.trim()}|${design.trim()}`.toLowerCase()];
+
 export function ausSammlung(roh: SammlungSchuh): Modell {
   const kategorie = roh.catagoary?.trim() || 'Weitere';
   const gemeinsam = {
@@ -211,12 +220,12 @@ export function ausSammlung(roh: SammlungSchuh): Modell {
       sohle: design.sohle ?? null,
       aufbau: design.aufbau ?? null,
       futter: design.futter ?? null,
-      bild: design.image ?? undefined,
+      bild: grossesBild(roh.name, design.name) ?? design.image ?? undefined,
     }));
-    const poster = roh.designs[0].image ?? roh.image ?? '';
+    const poster = varianten[0].bild ?? roh.image ?? '';
     return {
       ...gemeinsam,
-      foto: roh.image ?? poster,
+      foto: grossesBild(roh.name, roh.designs[0].name) ?? roh.image ?? poster,
       klett: config.klett ?? klettLaut,
       teile: config.teile,
       varianten,
@@ -259,7 +268,9 @@ export function ausSammlung(roh: SammlungSchuh): Modell {
  */
 const BILDSERVER = import.meta.env.VITE_IMAGE_SERVER;
 const BREITEN = [384, 640, 828, 1080];
-const verkleinert = (url: string) => Boolean(BILDSERVER) && url.startsWith('https://feetf1rst.s3.');
+// (the pictures of the designs are small WebP files already: once more through the image server they only get worse)
+const verkleinert = (url: string) =>
+  Boolean(BILDSERVER) && url.startsWith('https://feetf1rst.s3.') && !/\.webp$/i.test(url);
 /** One picture at one width (the image server knows 16, 32, 48, 64, 96, 128, 256, 384, 640 …) */
 export const bildserver = (url: string, breite: number) =>
   verkleinert(url) ? `${BILDSERVER}/_next/image?url=${encodeURIComponent(url)}&w=${breite}&q=75` : url;

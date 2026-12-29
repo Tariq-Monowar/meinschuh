@@ -59,9 +59,10 @@ const lade = async (src: string) => {
 function messen(url: string) {
   let lage = gemessen.get(url);
   if (!lage) {
-    lage = lade(bildserver(url, KANTE))
-      // (own address: the copy the page may already have of it must not be read either)
-      .catch(() => lade(`${url}?mass`))
+    // (own address: the copy the page may already have of the original must not be read)
+    const original = () => lade(`${url}?mass`);
+    const klein = bildserver(url, KANTE);
+    lage = (klein === url ? original() : lade(klein).catch(original))
       .catch(() => null)
       .then((wert) => (fertig.set(url, wert), wert));
     gemessen.set(url, lage);
@@ -88,16 +89,16 @@ export const HOECHSTER = 0.71;
 /**
  * Every shoe equally big and on the same ground. A boot is as long as a low shoe but much higher: the low one gets a
  * little more length, then both look the same size. Widths and heights are parts of the box's width; the sole stands
- * on the box's lower edge, or with `hoehe` (the box's height) the shoe is in the middle of it.
+ * on the box's lower edge.
  */
-export function gleichGross({ mitte, unten, breite, form }: Lage, hoehe?: number) {
+export function gleichGross({ mitte, unten, breite, form }: Lage) {
   const schuh = Math.min(HOECHSTER * form ** 0.35, HOECHSTER * form, 0.86);
   // (many pictures end in the shoe's soft shadow: it fades out instead of being cut)
   const rand = Math.max(0, (1 - breite) / 2) * 100;
   const maske = `linear-gradient(90deg, transparent, #000 ${rand}%, #000 ${100 - rand}%, transparent)`;
   return {
     left: '50%',
-    bottom: hoehe ? `${((hoehe - schuh / form) / 2 / hoehe) * 100}%` : 0,
+    bottom: 0,
     width: `${(schuh / breite) * 100}%`,
     transform: `translate(${-mitte * 100}%, ${unten * 100}%)`,
     maskImage: maske,
