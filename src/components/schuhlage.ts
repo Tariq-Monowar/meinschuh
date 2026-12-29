@@ -105,3 +105,12 @@ export function gleichGross({ mitte, unten, breite, form }: Lage) {
     WebkitMaskImage: maske,
   };
 }
+
+/** Many pictures end in the shoe's shadow, cut off in a straight line: it fades out there, up to the shoe itself */
+export function weicherRand({ mitte, unten, breite }: Lage) {
+  // (at least a little: a dark shadow counts as shoe)
+  const links = Math.max(0.025, mitte - breite / 2) * 100;
+  const rechts = Math.min(0.975, mitte + breite / 2) * 100;
+  const maske = `linear-gradient(90deg, transparent, #000 ${links}%, #000 ${rechts}%, transparent), linear-gradient(0deg, transparent, #000 ${Math.max(0.06, unten) * 100}%)`;
+  return { maskImage: maske, maskComposite: 'intersect' } as const;
+}

@@ -188,15 +188,6 @@ const bodenAus = (boden: Partial<Bodenfarben> | undefined): Bodenfarben => {
   return { rahmen: boden?.rahmen ?? mitte, zwischensohle: mitte, absatzkeil: boden?.absatzkeil ?? mitte };
 };
 
-/** Designs of which this site has a large picture (1200 px, the opening's); the collection's own is only 360 px wide */
-const GROSSE_BILDER: Record<string, string> = {
-  'asti|original': '/start/asti-original-v3.webp',
-  'asti|bianco & blu notte': '/start/asti-bianco-blu-notte-v3.webp',
-  'asti|blu notte & cognac': '/start/asti-blu-notte-cognac-v3.webp',
-};
-const grossesBild = (schuh: string, design: string): string | undefined =>
-  GROSSE_BILDER[`${schuh.trim()}|${design.trim()}`.toLowerCase()];
-
 export function ausSammlung(roh: SammlungSchuh): Modell {
   const kategorie = roh.catagoary?.trim() || 'Weitere';
   const gemeinsam = {
@@ -220,12 +211,12 @@ export function ausSammlung(roh: SammlungSchuh): Modell {
       sohle: design.sohle ?? null,
       aufbau: design.aufbau ?? null,
       futter: design.futter ?? null,
-      bild: grossesBild(roh.name, design.name) ?? design.image ?? undefined,
+      bild: design.image ?? undefined,
     }));
     const poster = varianten[0].bild ?? roh.image ?? '';
     return {
       ...gemeinsam,
-      foto: grossesBild(roh.name, roh.designs[0].name) ?? roh.image ?? poster,
+      foto: roh.image ?? poster,
       klett: config.klett ?? klettLaut,
       teile: config.teile,
       varianten,

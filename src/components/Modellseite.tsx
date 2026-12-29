@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { Schimmer } from './Assistent';
 import { KNOPF, PfeilLinks, PfeilRechts } from './bausteine';
 import { usePartner } from './partner';
+import { useSchuhlagen, weicherRand } from './schuhlage';
 import { useSeitentitel } from './seitentitel';
 import { FOTO_SEITE, fotoQuelle, kartenbild } from './modelle';
 import { useModell } from './useKollektion';
@@ -140,9 +141,12 @@ export default function Modellseite({ id, variante }: { id: string; variante?: s
 function Seitenfoto({ id, foto, name }: { id: string; foto: string; name: string }) {
   const [vorschau] = useState(() => kartenbild(id));
   const [da, setDa] = useState(false);
+  const [lage] = useSchuhlagen([foto], da);
+  const rand = lage ? weicherRand(lage) : undefined;
   const gross = (
     <img
       {...fotoQuelle(foto, FOTO_SEITE)}
+      style={rand}
       alt={name}
       fetchPriority="high"
       // (a picture from the cache may be loaded before React listens)
@@ -158,7 +162,7 @@ function Seitenfoto({ id, foto, name }: { id: string; foto: string; name: string
   if (!vorschau) return <span className="block w-full max-w-190">{gross}</span>;
   return (
     <span className="relative block w-full max-w-190">
-      <img src={vorschau} alt="" aria-hidden className={cn('w-full mix-blend-multiply', da && 'invisible')} />
+      <img src={vorschau} alt="" aria-hidden style={rand} className={cn('w-full mix-blend-multiply', da && 'invisible')} />
       {gross}
     </span>
   );
