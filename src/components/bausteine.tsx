@@ -47,6 +47,8 @@ export function Pille({
       aria-pressed={on}
       className={cn(
         'inline-flex min-h-11 cursor-pointer items-center gap-2.25 rounded-full border px-4.5 text-left text-[15.5px] leading-tight transition-[background-color,border-color,color,transform] duration-200 active:scale-[.97]',
+        // (a small laptop: three of them still fit side by side)
+        'min-[981px]:max-[1365px]:gap-1.5 min-[981px]:max-[1365px]:px-3 min-[981px]:max-[1365px]:text-[14.5px]',
         on
           ? 'border-[#1f2421] bg-[#1f2421] text-white [&_[data-punkt]]:shadow-[0_0_0_2px_#fff]'
           : 'border-[#e0ddd6] bg-white text-[#1f2421] hover:border-[#9a9d99] hover:bg-[#faf9f7]',

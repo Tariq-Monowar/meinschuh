@@ -457,7 +457,8 @@ function Gestalten({ modell, variante, vorlage }: { modell: Modell; variante: st
   const aktuell = SCHRITTE[stand.schritt];
 
   return (
-    <div className="grid h-dvh flex-none grid-cols-[minmax(0,1fr)_460px] grid-rows-[minmax(0,1fr)] bg-[#f3f1ed] max-[980px]:block max-[980px]:h-auto">
+    // (the steps are wide enough for three choices side by side, also with the longest one chosen)
+    <div className="grid h-dvh flex-none grid-cols-[minmax(0,1fr)_clamp(480px,41vw,600px)] grid-rows-[minmax(0,1fr)] bg-[#f3f1ed] max-[980px]:block max-[980px]:h-auto">
       <Buehne
         modell={modell}
         gruppen={gruppen}
