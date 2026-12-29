@@ -25,13 +25,14 @@ export interface Sohle {
 export type Sohlengruppe = 'platte' | 'laufsohle' | 'absatz';
 
 /**
- * Laufsohlen that exist as a 3D model: catalogue title → id of the tread. Those of the group `absatz` bring a heel of
+ * Laufsohlen that exist as a 3D model: catalogue title → id of the tread. `bild`: a rendered picture of the sheet (no
+ * photo of it), only until the catalogue has one. Those of the group `absatz` bring a heel of
  * their own: the catalogue's Stärke is that heel, `vorn` what the sole measures at the front (Newflex: its description;
  * Roccia 1136: 8 mm in the partner's older sole list and at the dealers, with the same 24.5 mm heel).
  */
-const LAUFSOHLEN: { art: OutsoleId; gruppe: Sohlengruppe; label: string; title: RegExp; vorn?: number }[] = [
+const LAUFSOHLEN: { art: OutsoleId; gruppe: Sohlengruppe; label: string; title: RegExp; vorn?: number; bild?: string }[] = [
   { art: 'astro-star', gruppe: 'platte', label: 'NORA Astro Star', title: /astro\s*star/i },
-  { art: 'safe-walking-7120', gruppe: 'platte', label: 'VIBRAM Safe Walking', title: /safe\s*walking/i },
+  { art: 'safe-walking-7120', gruppe: 'platte', label: 'VIBRAM Safe Walking', title: /safe\s*walking/i, bild: '/konfigurator/sohle/safe-walking-foto.webp' },
   { art: 'trekking', gruppe: 'platte', label: 'VIBRAM Megalug', title: /megalug/i },
   { art: 'netzprofil', gruppe: 'platte', label: 'VIBRAM Ciliegio', title: /ciliegio/i },
   { art: 'zeus-su621', gruppe: 'laufsohle', label: 'SVIG Zeus', title: /zeus/i },
@@ -99,11 +100,11 @@ function alsSohle(eintrag: SohlenEintrag): Sohle {
 
 /** The Laufsohlen with a 3D model that can be delivered. One that comes in several sizes is the technician's choice. */
 const laufsohlenAus = (eintraege: SohlenEintrag[]): Laufsohle[] =>
-  LAUFSOHLEN.flatMap(({ title, ...sohle }) => {
+  LAUFSOHLEN.flatMap(({ title, bild, ...sohle }) => {
     const eintrag = eintraege.find(
       (einer) => einer.isActive && title.test(einer.title) && einer.availability !== 'unavailable' && (einer.sizes?.length ?? 0) < 2
     );
-    return eintrag ? [{ ...sohle, item: alsSohle(eintrag) }] : [];
+    return eintrag ? [{ ...sohle, item: alsSohle({ ...eintrag, image: eintrag.image || bild || '' }) }] : [];
   });
 
 async function laden() {

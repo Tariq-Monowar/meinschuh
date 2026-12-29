@@ -13,10 +13,12 @@ interface Sheet {
   height: number;
   /** A drawn picture repeats as it is; a photo is tiled mirrored, so its edges meet. */
   seamless?: true;
+  /** Of its picture file; 1 when left out. */
+  version?: number;
 }
 const TREADS: Record<OutsoleId, Sheet | null> = {
-  'astro-star': { width: 56, height: 48.49, seamless: true },
-  'safe-walking-7120': { width: 48, height: 41.56, seamless: true },
+  'astro-star': { width: 56, height: 48.49, seamless: true, version: 2 },
+  'safe-walking-7120': { width: 48, height: 41.56, seamless: true, version: 2 },
   trekking: { width: 76, height: 56.7 },
   netzprofil: { width: 90, height: 67.5 },
   'zeus-su621': null,
@@ -184,12 +186,13 @@ export class SoleMaterials {
 
   private async load(id: OutsoleId): Promise<THREE.Material> {
     const sheet = TREADS[id];
-    const { width, height, seamless } = sheet ?? {
+    const { width, height, seamless, version = 1 } = sheet ?? {
       width: 1,
       height: 1,
       seamless: true,
+      version: 1,
     };
-    const args = [`${FOLDER}/${id}-v1.webp`, 'height', !seamless] as const;
+    const args = [`${FOLDER}/${id}-v${version}.webp`, 'height', !seamless] as const;
     const picture = await this.textures.use(...args).catch(() => null);
     const release = () => this.textures.release(...args);
     if (id !== this.id) {
