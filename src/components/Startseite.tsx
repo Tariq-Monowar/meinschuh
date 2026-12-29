@@ -510,7 +510,8 @@ function Karte({ modell, nr }: { modell: Modell; nr: number }) {
       className="group relative flex min-w-0 flex-col text-center"
     >
       <div className="relative aspect-square w-full overflow-hidden rounded-[24px] bg-[#f3f1ed] min-[560px]:aspect-4/3">
-        <span className="absolute inset-0 block transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none">
+        {/* (the ground belongs in here: while this grows, the pictures' white only melts into what is inside) */}
+        <span className="absolute inset-0 block bg-[#f3f1ed] transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none">
           {modell.foto ? <Schuhbild url={modell.foto} sichtbar={!gross} /> : null}
           {weitere.map(({ id, bild }) =>
             geladen.includes(id) ? <Schuhbild key={id} url={bild} sichtbar={gross === id} /> : null
