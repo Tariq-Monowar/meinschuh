@@ -47,8 +47,9 @@ function lies(bild: HTMLImageElement): Lage | null {
 const gemessen = new Map<string, Promise<Lage | null>>();
 const fertig = new Map<string, Lage | null>();
 const lade = async (src: string) => {
-  const bild = Object.assign(new Image(), { crossOrigin: 'anonymous', src });
-  await bild.decode();
+  const bild = Object.assign(new Image(), { crossOrigin: 'anonymous' });
+  // (not `decode()`: with many pictures at once it gives up on some of them)
+  await new Promise((da, weg) => Object.assign(bild, { onload: da, onerror: weg, src }));
   return lies(bild);
 };
 /**
@@ -59,7 +60,8 @@ function messen(url: string) {
   let lage = gemessen.get(url);
   if (!lage) {
     lage = lade(bildserver(url, KANTE))
-      .catch(() => lade(url))
+      // (own address: the copy the page may already have of it must not be read either)
+      .catch(() => lade(`${url}?mass`))
       .catch(() => null)
       .then((wert) => (fertig.set(url, wert), wert));
     gemessen.set(url, lage);
@@ -82,11 +84,12 @@ export function useSchuhlage(url: string, los: boolean) {
  * Every shoe equally big and on the same ground. A boot is as long as a low shoe but much higher: the low one gets a
  * little more length, then both look the same size. Widths and heights are parts of the box's width.
  */
-export function gleichGross({ mitte, unten, breite, form }: Lage) {
-  const schuh = Math.min(0.64 * form ** 0.35, 0.63 * form, 0.86);
+export function gleichGross({ mitte, unten, breite, form }: Lage, klein = false) {
+  // (a small picture has no box around it: the shoe fills its square)
+  const schuh = klein ? Math.min(0.82 * form ** 0.35, 0.84 * form, 0.96) : Math.min(0.64 * form ** 0.35, 0.63 * form, 0.86);
   return {
     left: '50%',
-    bottom: '7%',
+    bottom: klein ? '10%' : '8%',
     width: `${(schuh / breite) * 100}%`,
     transform: `translate(${-mitte * 100}%, ${unten * 100}%)`,
   };
