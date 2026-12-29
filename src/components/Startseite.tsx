@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { Schimmer } from './Assistent';
 import { KNOPF, Lederstueck, Schalter, TEXTKNOPF, Textknopf } from './bausteine';
 import { lederName, merkeKarte } from './farben';
-import { BEIDE, bildserver, FOTO_KARTE, fotoQuelle, merkeKartenbild, seitenfotoVorladen, type Modell } from './modelle';
+import { BEIDE, bildserver, FOTO_KARTE, fotoQuelle, merkeKartenbild, seitenfotoVorladen, type Modell, type Variante } from './modelle';
 import { usePartner } from './partner';
 import { useSeitentitel } from './seitentitel';
 import MeineEntwuerfe from './MeineEntwuerfe';
@@ -473,6 +473,7 @@ function Schuhbild({ url, klein, sichtbar = true }: { url: string; klein?: boole
     <img
       {...(klein ? { src: bildserver(url, 256) } : fotoQuelle(url, FOTO_KARTE))}
       alt=""
+      data-gross={!klein && sichtbar ? '' : undefined}
       loading="lazy"
       decoding="async"
       // (a picture from the cache may be loaded before React listens)
@@ -489,10 +490,36 @@ function Schuhbild({ url, klein, sichtbar = true }: { url: string; klein?: boole
   );
 }
 
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+/** How different two looks of a shoe are: the colour of every part compared */
+function unterschied(a: Variante, b: Variante) {
+  const farbe = ({ leder, teile }: Variante, teil: string) => rgb((leder[teile[teil]] ?? leder[0]).hex);
+  const teile = Object.keys(a.teile);
+  return teile.reduce((summe, teil) => {
+    const [x, y] = [farbe(a, teil), farbe(b, teil)];
+    return summe + Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+  }, 0) / (teile.length || 1);
+}
+
+/** The shoe as delivered and the two looks that differ most: never the same black shoe twice in a row */
+function dreiAnsichten({ drei, varianten }: Modell) {
+  const [original, ...weitere] = varianten.filter(({ bild }) => bild);
+  if (!drei || weitere.length < 2) return [];
+  let bestes = { paar: weitere.slice(0, 2), wert: -1 };
+  weitere.forEach((a, i) =>
+    weitere.slice(i + 1).forEach((b) => {
+      const wert = Math.min(unterschied(original, a), unterschied(original, b), unterschied(a, b));
+      if (wert > bestes.wert) bestes = { paar: [a, b], wert };
+    })
+  );
+  return [original, ...bestes.paar];
+}
+
 function Karte({ modell, nr }: { modell: Modell; nr: number }) {
-  // Two more looks of the shoe right under it: pointing at one shows it big, a click keeps it
-  const weitere = modell.drei ? modell.varianten.slice(1, 3).flatMap(({ id, name, bild }) => (bild ? [{ id, name, bild }] : [])) : [];
-  const [gewaehlt, setGewaehlt] = useState<string | null>(null);
+  // Three looks right under the shoe: pointing at one shows it big, a click keeps it
+  const ansichten = useMemo(() => dreiAnsichten(modell), [modell]);
+  const original = ansichten[0]?.id;
+  const [gewaehlt, setGewaehlt] = useState(original);
   const [gezeigt, setGezeigt] = useState<string | null>(null);
   // (fetched when first wanted, then it stays: changing back and forth does not flicker)
   const [geladen, setGeladen] = useState<string[]>([]);
@@ -512,27 +539,28 @@ function Karte({ modell, nr }: { modell: Modell; nr: number }) {
       <div className="relative aspect-square w-full overflow-hidden rounded-[24px] bg-[#f3f1ed] min-[560px]:aspect-4/3">
         {/* (the ground belongs in here: while this grows, the pictures' white only melts into what is inside) */}
         <span className="absolute inset-0 block bg-[#f3f1ed] transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none">
-          {modell.foto ? <Schuhbild url={modell.foto} sichtbar={!gross} /> : null}
-          {weitere.map(({ id, bild }) =>
-            geladen.includes(id) ? <Schuhbild key={id} url={bild} sichtbar={gross === id} /> : null
+          {modell.foto ? <Schuhbild url={modell.foto} sichtbar={gross === original} /> : null}
+          {ansichten.map(({ id, bild }) =>
+            bild && id !== original && geladen.includes(id) ? <Schuhbild key={id} url={bild} sichtbar={gross === id} /> : null
           )}
         </span>
+        {/* (on the right: over the toe there is always room, over a boot's shaft there is not) */}
         {modell.drei ? (
-          <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-1 text-[12px] font-medium backdrop-blur min-[560px]:top-3 min-[560px]:left-3 min-[560px]:text-[12.5px]">
+          <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-1 text-[12px] font-medium backdrop-blur min-[560px]:top-3 min-[560px]:right-3 min-[560px]:text-[12.5px]">
             <Rotate3d aria-hidden className="size-3.5" strokeWidth={1.9} />
             3D live
           </span>
         ) : null}
       </div>
-      {weitere.length ? (
+      {ansichten.length ? (
         // (over the card's link)
-        <div className="relative z-10 mt-2 grid grid-cols-2 gap-2 min-[560px]:mt-3 min-[560px]:gap-3">
-          {weitere.map(({ id, name, bild }) => (
+        <div className="relative z-10 mt-1.5 grid grid-cols-3 gap-1.5 min-[560px]:mt-2.5 min-[560px]:gap-2.5">
+          {ansichten.map(({ id, name, bild }) => (
             <button
               key={id}
               type="button"
               title={name}
-              aria-label={`${modell.name} als ${name} zeigen`}
+              aria-label={`${modell.name}: ${name} zeigen`}
               aria-pressed={gewaehlt === id}
               onPointerEnter={(event) => {
                 if (event.pointerType !== 'mouse') return;
@@ -542,24 +570,25 @@ function Karte({ modell, nr }: { modell: Modell; nr: number }) {
               onPointerLeave={() => setGezeigt(null)}
               onClick={() => {
                 lade(id);
-                setGewaehlt(gewaehlt === id ? null : id);
+                setGewaehlt(id);
               }}
               className={cn(
-                'relative aspect-4/3 cursor-pointer overflow-hidden rounded-[16px] bg-[#f3f1ed] transition-shadow',
-                gewaehlt === id ? 'shadow-[inset_0_0_0_2px_#1f2421]' : 'hover:shadow-[inset_0_0_0_1.5px_rgba(31,36,33,.35)]'
+                'relative aspect-square cursor-pointer overflow-hidden rounded-[12px] bg-[#f3f1ed] transition-shadow duration-200 min-[560px]:aspect-4/3 min-[560px]:rounded-[16px]',
+                gross === id ? 'shadow-[inset_0_0_0_1.5px_#1f2421]' : 'hover:shadow-[inset_0_0_0_1.5px_rgba(31,36,33,.3)]'
               )}
             >
-              <Schuhbild url={bild} klein />
+              <Schuhbild url={bild!} klein />
             </button>
           ))}
         </div>
       ) : null}
       <Link
-        href={`/${modell.id}`}
+        // (a look kept here goes along to the shoe's page)
+        href={`/${modell.id}${gewaehlt && gewaehlt !== original ? `?variante=${gewaehlt}` : ''}`}
         onClick={(event) => {
           zurueckBei = window.scrollY;
           // (the shoe's page starts with this very picture, it is in the browser already)
-          merkeKartenbild(modell.id, event.currentTarget.parentElement?.querySelector('img')?.currentSrc);
+          merkeKartenbild(modell.id, event.currentTarget.parentElement?.querySelector<HTMLImageElement>('img[data-gross]')?.currentSrc);
         }}
         onPointerEnter={() => vorladen(modell)}
         onFocus={() => vorladen(modell)}

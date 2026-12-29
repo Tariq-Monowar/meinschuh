@@ -25,7 +25,7 @@ function Seite() {
     const entwurf = suche.get('entwurf');
     return <Konfigurator key={`${id} ${entwurf}`} id={id} variante={suche.get('variante')} entwurf={entwurf} />;
   }
-  return <Modellseite key={id} id={id} />;
+  return <Modellseite key={id} id={id} variante={suche.get('variante')} />;
 }
 
 createRoot(document.getElementById('app')!).render(

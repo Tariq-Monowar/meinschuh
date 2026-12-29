@@ -83,10 +83,10 @@ export function useSchuhlage(url: string, los: boolean) {
  * little more length, then both look the same size. Widths and heights are parts of the box's width.
  */
 export function gleichGross({ mitte, unten, breite, form }: Lage) {
-  const schuh = Math.min(0.59 * form ** 0.35, 0.585 * form, 0.84);
+  const schuh = Math.min(0.64 * form ** 0.35, 0.63 * form, 0.86);
   return {
     left: '50%',
-    bottom: '9%',
+    bottom: '7%',
     width: `${(schuh / breite) * 100}%`,
     transform: `translate(${-mitte * 100}%, ${unten * 100}%)`,
   };

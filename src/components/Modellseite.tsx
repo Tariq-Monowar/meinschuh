@@ -13,9 +13,12 @@ import { useModell } from './useKollektion';
 const LEISE = [0.2, 0.8, 0.2, 1] as const;
 
 /** One shoe: its photo, what can be designed, its ready designs, and the way into the configurator. */
-export default function Modellseite({ id }: { id: string }) {
+export default function Modellseite({ id, variante }: { id: string; variante?: string | null }) {
   const partner = usePartner();
   const modell = useModell(id);
+  /** The look the customer kept on the shoe's card; without one the shoe as delivered */
+  const gewaehlt = modell?.varianten.find((eine) => eine.id === variante && eine.bild);
+  const foto = gewaehlt?.bild ?? modell?.foto;
   useSeitentitel(modell?.name);
 
   const angaben = modell && [
@@ -45,7 +48,7 @@ export default function Modellseite({ id }: { id: string }) {
               <PfeilLinks />
               Alle Modelle
             </Link>
-            {modell?.foto ? <Seitenfoto key={modell.id} id={modell.id} foto={modell.foto} name={modell.name} /> : null}
+            {modell && foto ? <Seitenfoto key={foto} id={modell.id} foto={foto} name={modell.name} /> : null}
           </div>
           {modell && angaben ? (
             <motion.div
@@ -83,7 +86,10 @@ export default function Modellseite({ id }: { id: string }) {
                       >
                         <Link
                           href={`/${modell.id}/gestalten?variante=${variante.id}`}
-                          className="group flex flex-col overflow-hidden rounded-[18px] border border-[#ebe8e2] bg-white transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-[#d6d2c9] hover:shadow-[0_10px_24px_rgba(31,36,33,.1)]"
+                          className={cn(
+                            'group flex flex-col overflow-hidden rounded-[18px] border bg-white transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_24px_rgba(31,36,33,.1)]',
+                            variante.id === gewaehlt?.id ? 'border-[#1f2421]' : 'border-[#ebe8e2] hover:border-[#d6d2c9]'
+                          )}
                         >
                           <span className="block aspect-3/2 bg-[#f3f1ed]">
                             <img
@@ -102,7 +108,10 @@ export default function Modellseite({ id }: { id: string }) {
                 </div>
               ) : null}
               <div className="flex flex-wrap items-center gap-3">
-                <Link href={`/${modell.id}/gestalten`} className={cn(KNOPF, 'min-h-14 px-8 text-[17px]')}>
+                <Link
+                  href={`/${modell.id}/gestalten${gewaehlt ? `?variante=${gewaehlt.id}` : ''}`}
+                  className={cn(KNOPF, 'min-h-14 px-8 text-[17px]')}
+                >
                   Jetzt gestalten
                   <PfeilRechts />
                 </Link>
