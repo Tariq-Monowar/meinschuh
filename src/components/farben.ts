@@ -182,11 +182,12 @@ export const BODENFARBEN: { name: string; hex: string; label?: string }[] = [
   { name: 'Off-White', label: 'Naturweiß', hex: '#EDECE8' },
   { name: 'Hellgrau', hex: '#BEBEBC' },
   { name: 'Sandbeige', hex: '#C7B18F' },
-  { name: 'Cognac', hex: '#B08767' },
   { name: 'Dunkelbraun', hex: '#302923' },
-  { name: 'Schwarzblau', hex: '#1A4B7C' },
+  { name: 'Schwarzblau', hex: '#152A45' },
   { name: 'Tiefschwarz', hex: '#2A2A2A' },
 ];
-export const bodenHex = (name: string) => BODENFARBEN.find((farbe) => farbe.name === name)?.hex ?? '#EDECE8';
+/** Not offered for now (client: not sure it can be made); designs that already have it keep name and colour */
+const NICHT_IM_ANGEBOT = [{ name: 'Cognac', hex: '#B08767' }];
+export const bodenHex = (name: string) => [...BODENFARBEN, ...NICHT_IM_ANGEBOT].find((farbe) => farbe.name === name)?.hex ?? '#EDECE8';
 /** As the customer reads it (the order keeps `name`) */
 export const bodenName = (name: string) => BODENFARBEN.find((farbe) => farbe.name === name)?.label ?? name;
