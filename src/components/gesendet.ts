@@ -1,57 +1,11 @@
 import { sohlenschichten } from './aussehen';
-import { useEffect, useState } from 'react';
-import { ApiFehler, getMyDesigns, sendDesign, type GesendeterEntwurf } from '@/lib/api';
+import { ApiFehler, openDesign, sendDesign } from '@/lib/api';
 import type { CardColor } from '@/lib/farbkarte';
 import type { Laufsohle } from '@/lib/sohlen';
-import { betriebDerSitzung, kundenZugang } from '@/lib/zugang';
-import { TECHNIKER, type Entwurf, type Stand } from './entwurf';
+import { KLETT, neuerEntwurf, TECHNIKER, type Entwurf, type Stand, type Vorlage } from './entwurf';
 import { futterWahl } from './futter';
 import { gewaehlteSohle } from './laufsohlen';
 import type { Modell } from './modelle';
-
-/**
- * The designs this browser sent to the technician. The server has them for the partner; what is needed to open one
- * here again stays in this browser, and nobody else has its id. (A tablet in the shop is used by many: the start page
- * shows the shoe, never a name.)
- */
-export interface MeinEntwurf {
-  id: string;
-  code: string;
-  /** The partner it was sent to */
-  betrieb: string;
-  modell: { id: string; name: string };
-  jetzt: Entwurf;
-  name: string;
-  wunsch: string;
-  /** ISO */
-  am: string;
-}
-
-const SPEICHER = 'kunde_entwuerfe';
-const HOECHSTENS = 20;
-
-function alle(): MeinEntwurf[] {
-  try {
-    const liste = JSON.parse(localStorage.getItem(SPEICHER) ?? '[]');
-    return Array.isArray(liste) ? liste : [];
-  } catch {
-    return [];
-  }
-}
-
-function speichern(liste: MeinEntwurf[]) {
-  try {
-    localStorage.setItem(SPEICHER, JSON.stringify(liste.slice(0, HOECHSTENS)));
-  } catch {
-    // (storage full or off: the design is sent all the same)
-  }
-}
-
-export const meinEntwurf = (id: string | null) =>
-  (id && alle().find((einer) => einer.id === id && einer.betrieb === betriebDerSitzung())) || null;
-
-/** Not shown here any more; the technician keeps it */
-export const vergessen = (id: string) => speichern(alle().filter((einer) => einer.id !== id));
 
 /** (crypto.randomUUID is missing on pages without https) */
 export function neueId() {
@@ -67,6 +21,13 @@ function alsDatei(bild: string | null): Blob | null {
   const [, art, daten] = bild?.match(/^data:(image\/\w+);base64,(.+)$/) ?? [];
   return daten ? new Blob([Uint8Array.from(atob(daten), (zeichen) => zeichen.charCodeAt(0))], { type: art }) : null;
 }
+
+/** The stored design; the oldest ones are without `entwurf` */
+type Gesendet = Omit<ReturnType<typeof fuerTechniker>, 'klett' | 'sohle' | 'entwurf'> & {
+  klett: null | typeof TECHNIKER | { art: string; anzahl: string; breite: string };
+  sohle: null | typeof TECHNIKER | { id: string; name: string; farbe: string };
+  entwurf?: Entwurf;
+};
 
 /** What the partner's configurator needs of a design (guid.txt of v3/customer-design, create) */
 function fuerTechniker(modell: Modell, entwurf: Entwurf, futterfarben: CardColor[] | null, sohlen: Laufsohle[] | null) {
@@ -94,6 +55,41 @@ function fuerTechniker(modell: Modell, entwurf: Entwurf, futterfarben: CardColor
     // (the lower layers of a design's Zwischensohle, which `boden` has no name for)
     schichten: schichten.length > 1 ? schichten.map(({ color, mm }) => ({ farbe: color, mm })) : null,
     sohle: !sohle || sohle === TECHNIKER ? sohle : { id: sohle, name: tritt?.item.name ?? '', farbe: sohlenfarbe },
+    // (for this page: the partner's link opens the design exactly as it was)
+    entwurf,
+  };
+}
+
+/**
+ * A sent design, opened again with the link from the partner. Nothing of a design stays in this browser: a tablet in
+ * the shop is used by many. null: the partner deleted it, or the shoe is ordered by now.
+ */
+export async function geteilterEntwurf(modell: Modell, id: string): Promise<Vorlage | null> {
+  const daten = await openDesign(id).catch((fehler: unknown) => {
+    if (fehler instanceof ApiFehler && fehler.response.status === 404) return null;
+    throw fehler;
+  });
+  if (!daten) return null;
+  const { entwurf, leder, teile, senkel, klett, naht, futter, boden, sohle } = daten.design as Gesendet;
+  return {
+    // (sent before 29.12.2026: put together from what the technician got)
+    jetzt: entwurf ?? {
+      ...neuerEntwurf(modell),
+      leder,
+      teile,
+      variante: null,
+      senkel,
+      klett: klett === null ? KLETT : klett === TECHNIKER ? TECHNIKER : { wieImBild: false, ...klett },
+      naht,
+      futter,
+      boden,
+      bodenSelbst: true,
+      sohle: sohle && sohle !== TECHNIKER ? sohle.id : sohle,
+      sohlenfarbe: sohle && sohle !== TECHNIKER ? sohle.farbe : '',
+    },
+    name: daten.customer_name,
+    wunsch: daten.wish ?? '',
+    gesendet: daten.id,
   };
 }
 
@@ -139,59 +135,5 @@ export async function absenden({
   }
   const geaendert = antwort !== null;
   antwort ??= await sende(neu, false);
-  const { id, code } = antwort;
-  speichern([
-    {
-      id,
-      code,
-      betrieb: betriebDerSitzung(),
-      modell: { id: modell.id, name: modell.name },
-      jetzt,
-      name,
-      wunsch,
-      am: new Date().toISOString(),
-    },
-    ...alle().filter((einer) => einer.id !== id),
-  ]);
-  return { code, geaendert };
-}
-
-export type GezeigterEntwurf = MeinEntwurf & { bild: string | null };
-
-/**
- * The sent designs the customer can still change, newest first. Left out: those the technician deleted, and those ordered
- * by now – the shoe is being made, there is nothing left to do here (and no second one goes out by mistake).
- */
-export function useMeineEntwuerfe() {
-  const [liste, setListe] = useState<GezeigterEntwurf[]>([]);
-
-  useEffect(() => {
-    let weg = false;
-    const laden = async () => {
-      // (on a first or renewed visit the login is still on its way: only then is it known whose designs to show)
-      await kundenZugang();
-      const eigene = alle().filter(({ betrieb }) => betrieb === betriebDerSitzung());
-      if (!eigene.length) return;
-      const daten: GesendeterEntwurf[] = await getMyDesigns(eigene.map(({ id }) => id));
-      if (!weg) {
-        setListe(
-          eigene.flatMap((einer) => {
-            const stand = daten.find(({ id }) => id === einer.id);
-            return stand && !stand.ordered_at ? [{ ...einer, am: stand.sent_at, bild: stand.image }] : [];
-          })
-        );
-      }
-    };
-    // (no answer: better none than one that may be gone)
-    laden().catch(() => undefined);
-    return () => {
-      weg = true;
-    };
-  }, []);
-
-  const entfernen = (id: string) => {
-    vergessen(id);
-    setListe((jetzt) => jetzt.filter((einer) => einer.id !== id));
-  };
-  return { liste, entfernen };
+  return { code: antwort.code, geaendert };
 }

@@ -10,7 +10,7 @@ import { useLaufsohlen } from '@/lib/sohlen';
 import { cn } from '@/lib/utils';
 import { blickAuf, stelleVon, type Blick, type Stelle } from './ansichten';
 import { AssistentAngedockt, Orb } from './Assistent';
-import { anmelden, oeffnen, schliessen, setzeTiefe, useAssistent, type Kontext } from './assistentChat';
+import { anmelden, neu as neuerChat, oeffnen, schliessen, setzeTiefe, useAssistent, type Kontext } from './assistentChat';
 import { aussehen, sohleIn3d } from './aussehen';
 import { KNOPF, KNOPF_HELL, Lederstueck, PfeilLinks, PfeilRechts, Vor, Zurueck, useSchmal } from './bausteine';
 import Buehne3d, { type Buehne3dGriff } from './Buehne3d';
@@ -19,7 +19,7 @@ import { gruppenVon, useEntwurf, verwerfen, type EntwurfSteuerung, type Ledergru
 import { lederName, merkeKarte } from './farben';
 import { ehrlicherText, kiAnfrage, kiAnwenden, senkelWunsch, type KiAntwort, type KiLage } from './ki';
 import { gewaehlteSohle, trittIn3d } from './laufsohlen';
-import { absenden, meinEntwurf, neueId } from './gesendet';
+import { absenden, geteilterEntwurf, neueId } from './gesendet';
 import { fotoQuelle, type Modell, type Variante } from './modelle';
 import { NichtGefunden } from './Modellseite';
 import SchrittBoden from './SchrittBoden';
@@ -142,8 +142,61 @@ export default function Konfigurator({ id, variante, entwurf }: { id: string; va
   const [modell, setModell] = useState<Modell | null>(gefunden ?? null);
   if (gefunden && (!modell || (gefunden !== modell && gefunden.drei?.stage.url !== modell.drei?.stage.url))) setModell(gefunden);
 
-  if (modell) return <Gestalten modell={modell} variante={variante} entwurf={entwurf} />;
+  if (modell && entwurf) return <Geteilt modell={modell} entwurf={entwurf} />;
+  if (modell) return <Gestalten modell={modell} variante={variante} vorlage={null} />;
   return gefunden === null ? <NichtGefunden /> : <div aria-busy className="h-screen bg-[#f3f1ed]" />;
+}
+
+/** The partner's link to a sent design: the customer goes on with it */
+function Geteilt({ modell, entwurf }: { modell: Modell; entwurf: string }) {
+  /** undefined: on its way, null: deleted or ordered */
+  const [vorlage, setVorlage] = useState<Vorlage | null | undefined>();
+  const [fehler, setFehler] = useState(false);
+  const [versuch, setVersuch] = useState(0);
+  const [start] = useState(modell);
+  useEffect(() => {
+    let weg = false;
+    geteilterEntwurf(start, entwurf).then(
+      (da) => !weg && setVorlage(da),
+      () => !weg && setFehler(true)
+    );
+    return () => {
+      weg = true;
+    };
+  }, [start, entwurf, versuch]);
+
+  if (vorlage) return <Gestalten modell={modell} variante={null} vorlage={vorlage} />;
+  if (vorlage === undefined && !fehler) return <div aria-busy className="h-screen bg-[#f3f1ed]" />;
+  return (
+    <main className="grid min-h-dvh place-items-center bg-[#f3f1ed] p-5">
+      <div role="alert" className="flex max-w-115 flex-col items-center gap-4 text-center">
+        <h1 className="text-[clamp(26px,3vw,34px)] leading-tight font-semibold tracking-[-.02em]">
+          {fehler ? 'Der Entwurf lädt gerade nicht' : 'Diesen Entwurf gibt es nicht mehr'}
+        </h1>
+        <p className="text-[17px] leading-relaxed text-[#3d423f]">
+          {fehler
+            ? 'Bitte prüfe dein Internet und versuch es noch einmal.'
+            : `Dein Fachgeschäft hat ihn gelöscht oder schon bestellt. Du kannst den ${modell.name} jederzeit neu gestalten.`}
+        </p>
+        {fehler ? (
+          <button
+            type="button"
+            className={KNOPF}
+            onClick={() => {
+              setFehler(false);
+              setVersuch((n) => n + 1);
+            }}
+          >
+            Nochmal versuchen
+          </button>
+        ) : (
+          <Link href={`/${modell.id}/gestalten`} className={KNOPF}>
+            Neu gestalten
+          </Link>
+        )}
+      </div>
+    </main>
+  );
 }
 
 /**
@@ -266,12 +319,8 @@ function useKiKontext({
   useEffect(() => void setzeTiefe(tiefe), [tiefe]);
 }
 
-function Gestalten({ modell, variante, entwurf }: { modell: Modell; variante: string | null; entwurf: string | null }) {
+function Gestalten({ modell, variante, vorlage }: { modell: Modell; variante: string | null; vorlage: Vorlage | null }) {
   useSeitentitel(`${modell.name} gestalten`);
-  const [vorlage] = useState<Vorlage | null>(() => {
-    const gesendet = meinEntwurf(entwurf);
-    return gesendet && { jetzt: gesendet.jetzt, name: gesendet.name, wunsch: gesendet.wunsch, gesendet: gesendet.id };
-  });
   const steuerung = useEntwurf(modell, variante, vorlage);
   const { stand, setzen, schritt } = steuerung;
   const { jetzt } = stand;
@@ -355,7 +404,9 @@ function Gestalten({ modell, variante, entwurf }: { modell: Modell; variante: st
         const bild = (await buehne.current?.bild().catch(() => null)) ?? null;
         const antwort = await absenden({ modell, stand, bild, futterfarben: futterkarte.colors, sohlen: sohlen.list, neu });
         setDanke({ ...antwort, vorname: stand.name.trim().split(/\s+/)[0], bild: bild ?? modell.foto });
+        // (nothing of it stays here: the next customer at the shop's tablet sees neither design, name nor chat)
         verwerfen(modell.id);
+        neuerChat();
         window.scrollTo({ top: 0 });
       } catch (fehler) {
         const zuViele = fehler instanceof ApiFehler && fehler.response.status === 429;

@@ -10,7 +10,7 @@ const ladeKonfigurator = () => import('@/components/Konfigurator');
 const Modellseite = lazy(ladeModellseite);
 const Konfigurator = lazy(ladeKonfigurator);
 
-/** `/`, `/<shoe>` and `/<shoe>/gestalten?variante=<design>` (or `?entwurf=<sent design>`), all behind the partner's address `/theo` (see router) */
+/** `/`, `/<shoe>` and `/<shoe>/gestalten?variante=<design>` (or `?entwurf=<sent design>`, the partner's link), all behind the partner's address `/theo` (see router) */
 function Seite() {
   const { teile, suche, neu } = useWeg();
   const [id, unterseite] = teile;
@@ -26,6 +26,13 @@ function Seite() {
     return <Konfigurator key={`${id} ${entwurf}`} id={id} variante={suche.get('variante')} entwurf={entwurf} />;
   }
   return <Modellseite key={id} id={id} variante={suche.get('variante')} />;
+}
+
+// (until 29.12.2026 sent designs stayed in the browser: gone for data protection)
+try {
+  localStorage.removeItem('kunde_entwuerfe');
+} catch {
+  // (storage off: nothing there)
 }
 
 createRoot(document.getElementById('app')!).render(

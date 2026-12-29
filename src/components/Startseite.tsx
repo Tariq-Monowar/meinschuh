@@ -11,7 +11,6 @@ import { lederName, merkeKarte } from './farben';
 import { BEIDE, FOTO_KARTE, fotoQuelle, merkeKartenbild, seitenfotoVorladen, startbild, type Modell } from './modelle';
 import { usePartner } from './partner';
 import { useSeitentitel } from './seitentitel';
-import MeineEntwuerfe from './MeineEntwuerfe';
 import { gleichGross, HOECHSTER, useSchuhlagen } from './schuhlage';
 import { useSuche } from './suche';
 import { useKollektion } from './useKollektion';
@@ -102,8 +101,6 @@ export default function Startseite() {
           </span>
         </div>
       </header>
-
-      <MeineEntwuerfe modelle={kollektion.modelle} className={SPALTE} />
 
       <Auftakt modelle={kollektion.modelle} />
 

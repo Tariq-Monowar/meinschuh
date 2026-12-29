@@ -212,7 +212,7 @@ const passt = (modell: Modell, { leder, teile }: Entwurf) => modell.teile.every(
 
 function anfangsStand(modell: Modell, varianteId: string | null, vorlage: Vorlage | null): Stand {
   const liegt = offen.get(modell.id);
-  // (called with a design of the start page: that one, not the draft left open)
+  // (called with a sent design: that one, not the draft left open)
   if (varianteId) return neuerStand(modell, varianteId);
   if (!vorlage) return liegt && !liegt.gesendet ? liegt : neuerStand(modell);
   if (liegt?.gesendet === vorlage.gesendet) return liegt;

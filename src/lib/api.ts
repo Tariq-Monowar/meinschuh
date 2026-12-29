@@ -87,17 +87,17 @@ export const sendDesign = async ({ image, ...felder }: EntwurfSendung, aendern: 
   return data as { id: string; code: string };
 };
 
+/** What is stored of a sent design; `design`: see guid.txt of v3/customer-design, create */
 export interface GesendeterEntwurf {
   id: string;
-  code: string;
-  image: string | null;
-  sent_at: string;
-  ordered_at: string | null;
+  customer_name: string;
+  wish: string | null;
+  design: unknown;
 }
 
-/** Where the designs of this browser stand; one that is missing was deleted by the partner */
-export const getMyDesigns = async (ids: string[]) =>
-  (await api('/v3/customer-design/get-mine', { params: { ids: ids.join(',') } })).data as GesendeterEntwurf[];
+/** A sent design by the id in the partner's link. 404: deleted by the partner, or ordered by now */
+export const openDesign = async (id: string) =>
+  (await api(`/v3/customer-design/open/${encodeURIComponent(id)}`, { timeout: 20000 })).data as GesendeterEntwurf;
 
 export type FarbkartenArt = 'ledertypen' | 'innenfutter';
 
