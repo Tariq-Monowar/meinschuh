@@ -22,11 +22,7 @@ const WECHSEL_MS = 4200;
 const ABLAUF = [
   { Zeichen: Footprints, titel: 'Modell wählen', text: 'Such dir deinen Schuh aus der Kollektion aus.' },
   { Zeichen: Palette, titel: 'Leder und Farben gestalten', text: 'Live am Schuh, jede Änderung sofort sichtbar.' },
-  {
-    Zeichen: Ruler,
-    titel: 'Nach Maß gefertigt',
-    text: 'Aus italienischem Leder, direkt aus Italien. Dein Techniker nimmt Maß und plant den Aufbau mit dir.',
-  },
+  { Zeichen: Ruler, titel: 'Nach Maß gefertigt', text: 'Aus italienischem Leder, direkt aus Italien.' },
 ];
 
 type Sortierung = 'beliebt' | 'name' | 'preis';
