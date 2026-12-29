@@ -162,9 +162,7 @@ const AUFTAKT_SCHUH = 'asti';
  */
 const AUFTAKT = [
   { name: 'Bianco & Blu Notte', datei: 'bianco-blu-notte', farben: ['#ffffff', '#1a2240', '#b8722c'], grund: '#e6e9ef' },
-  { name: 'Petrol & Blu Notte', datei: 'petrol-blu-notte', farben: ['#1b6e7e', '#1a2240'], grund: '#dbe8e9' },
   { name: 'Blu Notte & Cognac', datei: 'blu-notte-cognac', farben: ['#1c2a48', '#b8722c'], grund: '#efe5d9' },
-  { name: 'Beige & Petra', datei: 'beige-petra', farben: ['#f6eed6', '#b59f7c'], grund: '#efeade' },
   { name: 'Original', datei: 'original', farben: ['#282a29', '#4a4743'], grund: '#e7e7e4' },
 ];
 

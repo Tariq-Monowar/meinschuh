@@ -7,8 +7,8 @@ import { useMemo, useSyncExternalStore, type ComponentProps, type MouseEvent } f
  * know about it: they link to `/<shoe>`, and this file puts the partner in front.
  */
 
-/** A shoe's id (cuid). The server gives no partner an address that looks like one: old links begin with the shoe */
-const SCHUH_ID = /^c[a-z0-9]{24}$/;
+/** A shoe's id (cuid or uuid, the catalogue has both). No partner's address looks like one: old links begin with the shoe */
+const SCHUH_ID = /^(?:c[a-z0-9]{24}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
 
 /** The partner in the address bar („theo“); null in an address without one */
 export function partnerImWeg(): string | null {
