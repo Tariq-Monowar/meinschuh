@@ -1,3 +1,4 @@
+import { sohlenschichten } from './aussehen';
 import { useEffect, useState } from 'react';
 import { ApiFehler, getMyDesigns, sendDesign, type GesendeterEntwurf } from '@/lib/api';
 import type { CardColor } from '@/lib/farbkarte';
@@ -72,6 +73,7 @@ function fuerTechniker(modell: Modell, entwurf: Entwurf, futterfarben: CardColor
   const { leder, teile, senkel, klett, naht, futter, boden, sohle, sohlenfarbe } = entwurf;
   const gewaehlt = futterWahl(modell, entwurf, futterfarben) ?? futter;
   const tritt = gewaehlteSohle(entwurf, sohlen);
+  const { zwischensohle: schichten } = sohlenschichten(entwurf);
   return {
     leder,
     teile,
@@ -89,6 +91,8 @@ function fuerTechniker(modell: Modell, entwurf: Entwurf, futterfarben: CardColor
         ? futter
         : { type: gewaehlt.type, name: gewaehlt.name, hex: gewaehlt.hex },
     boden,
+    // (the lower layers of a design's Zwischensohle, which `boden` has no name for)
+    schichten: schichten.length > 1 ? schichten.map(({ color, mm }) => ({ farbe: color, mm })) : null,
     sohle: !sohle || sohle === TECHNIKER ? sohle : { id: sohle, name: tritt?.item.name ?? '', farbe: sohlenfarbe },
   };
 }

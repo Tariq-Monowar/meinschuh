@@ -14,6 +14,17 @@ export interface Bodenfarben {
   absatzkeil: string;
 }
 
+/**
+ * The sole of a design exactly as the 3D configurator builds it: real colours (hex), layers from the top down.
+ * `boden` and `sohle` only name the nearest material that can be ordered.
+ */
+export interface Aufbau {
+  rahmen: string;
+  zwischensohle: { farbe: string; mm: number | null }[];
+  absatzkeil: string;
+  laufsohle: string;
+}
+
 export interface Variante {
   id: string;
   name: string;
@@ -26,6 +37,8 @@ export interface Variante {
   boden: Bodenfarben;
   /** Colour of the tread until the customer picks a Laufsohle; null: as delivered */
   sohle: string | null;
+  /** null: a design from before the soles were kept exactly */
+  aufbau?: Aufbau | null;
   /** Colour of the lining; null: as delivered */
   futter?: string | null;
   /** Picture of the design, as the admin made it from the 3D shoe */
@@ -110,6 +123,7 @@ export interface SammlungSchuh {
     senkel?: string | null;
     boden?: Partial<Bodenfarben>;
     sohle?: string | null;
+    aufbau?: Aufbau | null;
     futter?: string | null;
   }[];
 }
@@ -199,6 +213,7 @@ export function ausSammlung(roh: SammlungSchuh): Modell {
       senkel: design.senkel ?? null,
       boden: bodenAus(design.boden),
       sohle: design.sohle ?? null,
+      aufbau: design.aufbau ?? null,
       futter: design.futter ?? null,
       bild: design.image ?? undefined,
     }));

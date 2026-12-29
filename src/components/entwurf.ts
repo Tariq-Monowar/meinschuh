@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { type CardLeather, sameLeather } from '@/lib/leder';
 import { lederName } from './farben';
-import type { Bodenfarben, Modell, Schuhteil, Variante } from './modelle';
+import type { Aufbau, Bodenfarben, Modell, Schuhteil, Variante } from './modelle';
 
 /** „Techniker entscheidet“ */
 export const TECHNIKER = 'techniker';
@@ -27,7 +27,13 @@ export interface Entwurf {
   sohle: string | null;
   sohlenfarbe: string;
   /** What the picture of the ready-made design shows until the customer picks it */
-  bild: { futter: string | null; sohle: string | null };
+  bild: {
+    futter: string | null;
+    sohle: string | null;
+    /** Its sole, with the names `boden` has for it: a layer keeps its exact look until the customer colours it */
+    aufbau?: Aufbau | null;
+    boden?: Bodenfarben;
+  };
 }
 
 /** No real limit for the customer: as many leathers as the shoe has parts (letters A–L) */
@@ -70,7 +76,7 @@ export const vonVariante = (variante: Variante, bisher?: Entwurf) => ({
   variante: variante.id,
   senkel: variante.senkel,
   boden: bisher?.bodenSelbst ? bisher.boden : variante.boden,
-  bild: { futter: variante.futter ?? null, sohle: variante.sohle },
+  bild: { futter: variante.futter ?? null, sohle: variante.sohle, aufbau: variante.aufbau ?? null, boden: variante.boden },
 });
 
 export function neuerEntwurf(modell: Modell, varianteId?: string | null): Entwurf {

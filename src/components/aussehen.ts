@@ -1,10 +1,10 @@
 import { LACE_LOOK, leatherFinish, leatherLook } from '@/lib/shoe3d/leatherLooks';
-import type { Outsole, SoleChoice } from '@/lib/shoe3d/sole/soleData';
+import type { EvaLayer, Outsole, SoleChoice } from '@/lib/shoe3d/sole/soleData';
 import type { PartFinish } from '@/lib/shoe3d/types';
 import { laceColor, sameLeather } from '@/lib/leder';
 import { TECHNIKER, type Entwurf } from './entwurf';
 import { bodenHex } from './farben';
-import { ORIGINAL, type Modell } from './modelle';
+import { ORIGINAL, type Bodenfarben, type Modell } from './modelle';
 
 /** What the parts of the 3D shoe's upper wear; a part left out keeps the look the shoe is delivered with. */
 export function aussehen({ drei, varianten: [original] }: Modell, entwurf: Entwurf) {
@@ -35,12 +35,27 @@ export function aussehen({ drei, varianten: [original] }: Modell, entwurf: Entwu
 /** What the shoe shows before a Laufsohle is picked. */
 const ERSTE_LAUFSOHLE: Outsole = { id: 'netzprofil', color: '#1c1c1d', mm: 6 };
 
+/** The sole's layers in their exact colours: the design's own where the customer changed nothing, else the picked Bodenfarbe */
+export function sohlenschichten({ boden, bild: { aufbau, boden: imDesign } }: Pick<Entwurf, 'boden' | 'bild'>) {
+  const wieDesign = (schicht: keyof Bodenfarben) => (aufbau && imDesign?.[schicht] === boden[schicht] ? aufbau : null);
+  const einfarbig = (name: string): EvaLayer[] => [{ color: bodenHex(name), mm: null }];
+  return {
+    rahmen: wieDesign('rahmen')?.rahmen ?? bodenHex(boden.rahmen),
+    zwischensohle:
+      wieDesign('zwischensohle')?.zwischensohle.map(({ farbe, mm }): EvaLayer => ({ color: farbe, mm })) ??
+      einfarbig(boden.zwischensohle),
+    absatzkeil: wieDesign('absatzkeil')?.absatzkeil ?? bodenHex(boden.absatzkeil),
+  };
+}
+
 /**
  * The sole under the 3D shoe, built by the 3D configurator's sole engine in the chosen colours. Its heights are
  * the delivered sole's, measured on the model itself (or as the admin panel gives them).
  */
-export function sohleIn3d({ drei, varianten: [original] }: Modell, { boden, bild }: Pick<Entwurf, 'boden' | 'bild'>, laufsohle: Outsole | null): SoleChoice | null {
+export function sohleIn3d({ drei, varianten: [original] }: Modell, entwurf: Pick<Entwurf, 'boden' | 'bild'>, laufsohle: Outsole | null): SoleChoice | null {
   if (!drei) return null;
+  const { rahmen, zwischensohle, absatzkeil } = sohlenschichten(entwurf);
+  const { aufbau, sohle } = entwurf.bild;
   const [heelMm, ballMm, toeMm] = drei.hoehen ?? [null, null, null];
   return {
     heelMm,
@@ -51,9 +66,9 @@ export function sohleIn3d({ drei, varianten: [original] }: Modell, { boden, bild
     heelRoll: false,
     heelInnerMm: 0,
     heelOuterMm: 0,
-    midsole: [{ color: bodenHex(boden.zwischensohle), mm: null }],
-    heel: [{ color: bodenHex(boden.absatzkeil), mm: null }],
-    welt: { color: bodenHex(boden.rahmen), material: 'eva', style: 'glatt' },
-    outsole: laufsohle ?? { ...ERSTE_LAUFSOHLE, color: bild.sohle ?? original.sohle ?? ERSTE_LAUFSOHLE.color },
+    midsole: zwischensohle,
+    heel: [{ color: absatzkeil, mm: null }],
+    welt: { color: rahmen, material: 'eva', style: 'glatt' },
+    outsole: laufsohle ?? { ...ERSTE_LAUFSOHLE, color: aufbau?.laufsohle ?? sohle ?? original.sohle ?? ERSTE_LAUFSOHLE.color },
   };
 }
