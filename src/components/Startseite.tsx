@@ -6,9 +6,9 @@ import { useColorCard } from '@/lib/farbkarte';
 import { cn } from '@/lib/utils';
 import { Schimmer } from './Assistent';
 import { KNOPF, Lederstueck, Schalter, TEXTKNOPF, Textknopf } from './bausteine';
-import { ersteLooks } from './auftaktlooks';
+import { zweiteLooks } from './auftaktlooks';
 import { lederName, merkeKarte } from './farben';
-import { BEIDE, FOTO_KARTE, fotoQuelle, merkeKartenbild, seitenfotoVorladen, type Modell } from './modelle';
+import { BEIDE, FOTO_KARTE, fotoQuelle, merkeKartenbild, seitenfotoVorladen, startbild, type Modell } from './modelle';
 import { usePartner } from './partner';
 import { useSeitentitel } from './seitentitel';
 import MeineEntwuerfe from './MeineEntwuerfe';
@@ -384,33 +384,8 @@ function Kollektion({
     [kategorien, passend, kategorie, sortierung]
   );
   const anzahl = gruppen.reduce((summe, { schuhe }) => summe + schuhe.length, 0);
-  const looks = useMemo(() => ersteLooks(modelle), [modelle]);
-  /** For whom, with the number of shoes a tap shows */
-  const wer3 = useMemo(() => {
-    const davon = modelle.filter((modell) => (kategorie === 'Alle' || modell.kategorie === kategorie) && (!nur3d || modell.drei));
-    return WER.map(({ wert, text }) => ({
-      wert,
-      text,
-      anzahl: wert ? davon.filter((modell) => modell.geschlecht.includes(wert)).length : davon.length,
-    }));
-  }, [modelle, kategorie, nur3d]);
-  /** Every category with one of its shoes: a picture says „Knöchelhoch“ quicker than the word */
-  const arten = useMemo(() => {
-    const bilder = new Map(
-      kategorien.map(({ name }) => {
-        const schuhe = passend.filter((modell) => modell.kategorie === name);
-        const schuh = schuhe[Math.floor(schuhe.length / 2)];
-        return [name, schuh ? (looks.get(schuh.id)?.bild ?? schuh.foto) : ''];
-      })
-    );
-    const alle = [...bilder.values()].filter(Boolean).slice(0, 4);
-    return kategorien.map(({ name, anzahl }) => ({
-      wert: name,
-      text: name === 'Alle' ? 'Alle Modelle' : name,
-      anzahl,
-      bilder: name === 'Alle' ? alle : [bilder.get(name) ?? ''].filter(Boolean),
-    }));
-  }, [kategorien, passend, looks]);
+  const looks = useMemo(() => zweiteLooks(modelle), [modelle]);
+  const arten = kategorien.map(({ name, anzahl }) => ({ wert: name, text: name === 'Alle' ? 'Alle Modelle' : name, anzahl }));
 
   /** Another category from far down the list: its first shoes, not somewhere in its middle */
   const waehle = (name: string) => {
@@ -421,40 +396,66 @@ function Kollektion({
   return (
     <section id="kollektion" className="scroll-mt-14 pt-8 pb-16 min-[860px]:pt-10">
       <div ref={gross} className={SPALTE}>
-        <h2 className="text-[16px] font-medium text-[#5b605c] min-[860px]:text-[18px]">Unsere Kollektion</h2>
-        <div role="group" aria-label="Für wen" className="mt-2 flex flex-wrap gap-x-5 gap-y-1 min-[860px]:mt-3 min-[860px]:gap-x-9">
-          {wer3.map(({ wert, text, anzahl: davon }) => {
-            const on = wert === wer;
-            return (
-              <button
-                key={text}
-                type="button"
-                aria-pressed={on}
-                onClick={() => aendern({ wer: wert })}
-                className={cn(
-                  'group/wer flex cursor-pointer items-start pb-1 text-[clamp(33px,5vw,60px)] leading-[1.1] font-bold tracking-[-.03em] transition-colors duration-200',
-                  on ? 'text-[#1f2421]' : 'text-[#a3a49f] hover:text-[#1f2421]'
-                )}
-              >
-                <span
+        <h2 className="text-[clamp(28px,3.4vw,42px)] leading-[1.1] font-bold tracking-[-.025em]">Unsere Kollektion</h2>
+        {/* first for whom, on a line of its own … */}
+        <div className="mt-5 flex items-end justify-between gap-6 border-b border-[#dcd8d0] min-[860px]:mt-7">
+          <div role="group" aria-label="Für wen" className="flex max-[859px]:flex-1 min-[860px]:gap-10">
+            {WER.map(({ wert, text }) => {
+              const on = wert === wer;
+              return (
+                <button
+                  key={text}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => aendern({ wer: wert })}
                   className={cn(
-                    'bg-[linear-gradient(currentColor,currentColor)] bg-[position:0_100%] bg-no-repeat pb-1 transition-[background-size] duration-300 ease-out',
-                    on ? 'bg-[length:100%_3px]' : 'bg-[length:0_3px]'
+                    'relative -mb-px h-13 cursor-pointer text-[18px] font-semibold transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-[#1f2421] after:transition-transform after:duration-200 max-[859px]:flex-1 min-[860px]:h-14 min-[860px]:text-[21px]',
+                    on ? 'text-[#1f2421]' : 'text-[#6b706c] after:scale-x-0 hover:text-[#1f2421]'
                   )}
                 >
                   {text}
-                </span>
-                <span className="mt-1 ml-1 text-[12px] leading-none font-medium tracking-normal tabular-nums min-[860px]:mt-2 min-[860px]:ml-1.5 min-[860px]:text-[15px]">
-                  {davon || ''}
-                </span>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
+          <Sortieren filter={filter} aendern={aendern} className="mb-2 max-[859px]:hidden" />
         </div>
-
-        <div className="mt-6 flex flex-wrap items-end justify-between gap-x-8 gap-y-4 min-[860px]:mt-9">
-          <Arten arten={arten} wert={kategorie} onWert={waehle} />
-          <Werkzeuge filter={filter} aendern={aendern} className="max-[859px]:w-full max-[859px]:justify-between min-[860px]:ml-auto" />
+        {/* … then which kind, quieter below it */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 min-[860px]:mt-5">
+          <div
+            role="group"
+            aria-label="Kategorie"
+            className="flex min-w-0 gap-6 overflow-x-auto [scrollbar-width:none] max-[859px]:-mx-4 max-[859px]:w-[calc(100%+2rem)] max-[859px]:px-4 min-[860px]:gap-8 [&::-webkit-scrollbar]:hidden"
+          >
+            {arten.map(({ wert, text, anzahl: davon }) => {
+              const on = wert === kategorie;
+              return (
+                <button
+                  key={wert}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => waehle(wert)}
+                  className={cn(
+                    'flex min-h-11 flex-none cursor-pointer items-center gap-1.5 text-[16px] whitespace-nowrap transition-colors',
+                    on ? 'font-semibold text-[#1f2421]' : 'text-[#6b706c] hover:text-[#1f2421]'
+                  )}
+                >
+                  {text}
+                  <span className="text-[13px] font-normal text-[#6b706c] tabular-nums">{davon || ''}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center justify-between gap-x-5 max-[859px]:w-full">
+            <Schalter
+              an={nur3d}
+              onWechsel={(an) => aendern({ nur3d: an })}
+              className="text-[13.5px] whitespace-nowrap text-[#1f2421] min-[560px]:text-[15px]"
+            >
+              Nur Modelle mit 3D-Ansicht
+            </Schalter>
+            <Sortieren filter={filter} aendern={aendern} className="min-[860px]:hidden" />
+          </div>
         </div>
       </div>
 
@@ -509,7 +510,7 @@ function Kollektion({
               </h3>
               <div className={REIHE}>
                 {schuhe.map((modell) => (
-                  <Karte key={modell.id} modell={modell} erster={looks.get(modell.id)?.id} allein={schuhe.length === 1} />
+                  <Karte key={modell.id} modell={modell} zweiter={looks.get(modell.id)?.id} />
                 ))}
               </div>
             </div>
@@ -566,90 +567,20 @@ function useVorbei(gross: RefObject<HTMLElement | null>, liste: RefObject<HTMLEl
   return vorbei;
 }
 
-/** The kinds of shoes, each with a shoe of that kind */
-function Arten({
-  arten,
-  wert,
-  onWert,
-}: {
-  arten: { wert: string; text: string; anzahl: number; bilder: string[] }[];
-  wert: string;
-  onWert: (wert: string) => void;
-}) {
-  const bilder = [...new Set(arten.flatMap((art) => art.bilder))];
-  const lagen = useSchuhlagen(bilder, true);
-  const schuh = (bild: string) => {
-    const lage = lagen[bilder.indexOf(bild)];
-    return (
-      <span key={bild} style={{ aspectRatio: 1 / HOECHSTER }} className="relative w-full">
-        <img
-          {...fotoQuelle(bild, '130px')}
-          alt=""
-          draggable={false}
-          style={lage ? gleichGross(lage) : undefined}
-          className={cn(
-            'absolute mix-blend-multiply brightness-[1.03]',
-            lage ? 'h-auto max-w-none' : 'inset-x-[8%] inset-y-0 h-full w-[84%] object-contain'
-          )}
-        />
-      </span>
-    );
-  };
+function Sortieren({ filter, aendern, className }: { filter: Filter; aendern: (teil: Partial<Filter>) => void; className?: string }) {
   return (
-    <div
-      role="group"
-      aria-label="Kategorie"
-      className="flex gap-2 overflow-x-auto [scrollbar-width:none] max-[859px]:-mx-4 max-[859px]:px-4 min-[860px]:gap-3 [&::-webkit-scrollbar]:hidden"
-    >
-      {arten.map((art) => {
-        const on = art.wert === wert;
-        return (
-          <button
-            key={art.wert}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onWert(art.wert)}
-            className="group/art w-26 flex-none cursor-pointer text-left min-[860px]:w-33"
-          >
-            <span
-              className={cn(
-                'isolate grid aspect-[4/3] place-items-center overflow-hidden rounded-xl bg-[#f1f0ed] transition-colors duration-200 group-hover/art:bg-[#e9e7e2]',
-                art.bilder.length > 1 ? 'grid-cols-2 content-center gap-x-1 gap-y-1.5 px-3' : 'px-2.5'
-              )}
-            >
-              {art.bilder.map(schuh)}
-            </span>
-            <span className="mt-2 flex items-baseline gap-1.5 text-[14px] whitespace-nowrap min-[860px]:text-[15px]">
-              <span className={cn(on ? 'font-semibold text-[#1f2421]' : 'text-[#4b504c]')}>{art.text}</span>
-              <span className="text-[12.5px] text-[#6b706c] tabular-nums">{art.anzahl || ''}</span>
-            </span>
-            <span aria-hidden className={cn('mt-1.5 block h-0.5 rounded-full transition-colors', on ? 'bg-[#1f2421]' : 'bg-transparent')} />
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function Werkzeuge({ filter, aendern, className }: { filter: Filter; aendern: (teil: Partial<Filter>) => void; className?: string }) {
-  return (
-    <div className={cn('flex flex-none items-center gap-x-5', className)}>
-      <Schalter an={filter.nur3d} onWechsel={(an) => aendern({ nur3d: an })} className="text-[13.5px] whitespace-nowrap text-[#1f2421] min-[560px]:text-[15px]">
-        Nur Modelle mit 3D-Ansicht
-      </Schalter>
-      <label className="relative flex-none">
-        <span className="sr-only">Sortieren</span>
-        <select
-          value={filter.sortierung}
-          onChange={(event) => aendern({ sortierung: event.target.value as Sortierung })}
-          className="min-h-10 cursor-pointer appearance-none rounded-full border border-[#dcd8d0] bg-transparent pr-9 pl-4 text-[15px] text-[#1f2421] transition-colors hover:border-[#1f2421] max-[559px]:border-transparent max-[559px]:pr-5 max-[559px]:pl-0 max-[559px]:text-[13.5px]"
-        >
-          <option value="beliebt">Beliebtheit</option>
-          <option value="name">Name A–Z</option>
-        </select>
-        <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 max-[559px]:right-0" strokeWidth={1.8} />
-      </label>
-    </div>
+    <label className={cn('relative flex-none', className)}>
+      <span className="sr-only">Sortieren</span>
+      <select
+        value={filter.sortierung}
+        onChange={(event) => aendern({ sortierung: event.target.value as Sortierung })}
+        className="min-h-10 cursor-pointer appearance-none bg-transparent pr-6 text-right text-[13.5px] text-[#1f2421] min-[560px]:text-[15px]"
+      >
+        <option value="beliebt">Beliebtheit</option>
+        <option value="name">Name A–Z</option>
+      </select>
+      <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-0 size-4 -translate-y-1/2" strokeWidth={1.8} />
+    </label>
   );
 }
 
@@ -658,8 +589,9 @@ function Werkzeuge({ filter, aendern, className }: { filter: Filter; aendern: (t
  * when the configurator opens).
  */
 const vorgeladen = new Set<string>();
-function vorladen({ drei, foto }: Modell) {
-  seitenfotoVorladen(foto);
+function vorladen(modell: Modell) {
+  const { drei } = modell;
+  seitenfotoVorladen(startbild(modell));
   const url = drei?.stage.url;
   if (!url || vorgeladen.has(url)) return;
   vorgeladen.add(url);
@@ -698,19 +630,23 @@ function Schuhbild({ url, sichtbar = true, onDa }: { url: string; sichtbar?: boo
 }
 
 /** One shoe on one ground: its name, the shoe, its ready looks as small shoes that change the big one. */
-function Karte({ modell, erster, allein }: { modell: Modell; erster?: string; allein: boolean }) {
+function Karte({ modell, zweiter }: { modell: Modell; zweiter?: string }) {
   const alleLooks = useMemo(
     () => (modell.drei ? modell.varianten.flatMap(({ id, name, bild }) => (bild ? [{ id, name, bild }] : [])) : []),
     [modell]
   );
-  // The look the card opens with and the next ones; all of them are on the shoe's own page
+  // The shoe as delivered, the look chosen beside it, and the next one; all of them are on the shoe's own page
   const looks = useMemo(
-    () => [...alleLooks].sort((a, b) => Number(b.id === erster) - Number(a.id === erster)).slice(0, LOOKS_AUF_KARTE),
-    [alleLooks, erster]
+    () => {
+      const [original, ...weitere] = alleLooks;
+      weitere.sort((a, b) => Number(b.id === zweiter) - Number(a.id === zweiter));
+      return original ? [original, ...weitere].slice(0, LOOKS_AUF_KARTE) : [];
+    },
+    [alleLooks, zweiter]
   );
   const original = alleLooks[0]?.id;
   // Pointing at a look shows it, a click keeps it
-  const [behalten, setBehalten] = useState(erster ?? original);
+  const [behalten, setBehalten] = useState(original);
   const [gezeigt, setGezeigt] = useState<string | null>(null);
   // (the other pictures are fetched when the customer comes near, then they stay: changing does not flicker)
   const [alle, setAlle] = useState(false);
@@ -730,19 +666,10 @@ function Karte({ modell, erster, allein }: { modell: Modell; erster?: string; al
         if (event.pointerType === 'mouse') setAlle(true);
       }}
       onPointerLeave={() => setGezeigt(null)}
-      // (a category with one shoe: one wide picture instead of a card beside two empty places)
-      className={cn('group relative isolate flex min-w-0 flex-col', allein && 'col-span-full')}
+      className="group relative isolate flex min-w-0 flex-col"
     >
-      <div
-        className={cn(
-          'relative isolate grid aspect-[8/7] place-items-center overflow-hidden rounded-xl bg-[#f1f0ed] transition-colors duration-300 min-[860px]:rounded-2xl [@media(hover:hover)]:group-hover:bg-[#ebe9e5]',
-          allein && 'min-[560px]:aspect-auto min-[560px]:h-105'
-        )}
-      >
-        <div
-          style={{ aspectRatio: 1 / HOECHSTER }}
-          className={cn('pointer-events-none relative w-full', allein && 'min-[560px]:w-120')}
-        >
+      <div className="relative isolate grid aspect-[8/7] place-items-center overflow-hidden rounded-xl bg-[#f1f0ed] transition-colors duration-300 min-[860px]:rounded-2xl [@media(hover:hover)]:group-hover:bg-[#ebe9e5]">
+        <div style={{ aspectRatio: 1 / HOECHSTER }} className="pointer-events-none relative w-full">
           {bilder.map(({ id, bild }) =>
             bild ? <Schuhbild key={bild} url={bild} sichtbar={id === jetzt} onDa={id === jetzt ? () => setDa(true) : undefined} /> : null
           )}

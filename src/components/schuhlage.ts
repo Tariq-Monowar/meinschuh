@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { bildserver } from './modelle';
+import { bildserver, lesbar } from './modelle';
 
 /**
  * Where the shoe stands in its picture. The pictures are cut very differently (a boot fills the height, a low shoe
@@ -59,8 +59,7 @@ const lade = async (src: string) => {
 function messen(url: string) {
   let lage = gemessen.get(url);
   if (!lage) {
-    // (own address: the copy the page may already have of the original must not be read)
-    const original = () => lade(`${url}?mass`);
+    const original = () => lade(lesbar(url));
     const klein = bildserver(url, KANTE);
     lage = (klein === url ? original() : lade(klein).catch(original))
       .catch(() => null)

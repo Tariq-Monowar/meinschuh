@@ -1,11 +1,11 @@
 import type { Modell, Variante } from './modelle';
 
 /**
- * The look a shoe opens with in the collection, chosen by eye so that neighbours differ: as delivered nearly every
- * shoe is black, and the page would be a wall of black shoes. A shoe that is not listed here, or whose look has been
- * renamed, opens as delivered. (Two names: the catalogue has two shoes called so.)
+ * The look beside the Original on a shoe's card, chosen by eye: the card opens with the shoe as delivered, the next
+ * small picture shows at once how different it can look. A shoe that is not listed here, or whose look has been
+ * renamed, simply shows its next designs. (Two names: the catalogue has two shoes called so.)
  */
-const ZUERST: Record<string, string[]> = {
+const DANEBEN: Record<string, string[]> = {
   Amalfi: ['Marrone, Testa di Moro & Avorio'],
   Aqua: ['Blu, Avorio & Bordeaux'],
   Asti: ['Bianco & Blu Notte'],
@@ -33,12 +33,12 @@ const ZUERST: Record<string, string[]> = {
   Viterbo: ['Belize, Cognac & Bianco'],
 };
 
-/** Shoe → the look it opens with; undefined: as delivered */
-export function ersteLooks(modelle: Modell[]) {
+/** Shoe → the look beside its Original */
+export function zweiteLooks(modelle: Modell[]) {
   const gesehen: Record<string, number> = {};
   const looks = new Map<string, Variante>();
   for (const { id, name, varianten } of modelle) {
-    const namen = ZUERST[name];
+    const namen = DANEBEN[name];
     if (!namen) continue;
     const nr = (gesehen[name] = (gesehen[name] ?? -1) + 1);
     const look = varianten.find((variante) => variante.bild && variante.name === namen[nr % namen.length]);

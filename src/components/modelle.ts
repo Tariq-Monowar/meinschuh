@@ -265,8 +265,13 @@ const verkleinert = (url: string) =>
 /** One picture at one width (the image server knows 16, 32, 48, 64, 96, 128, 256, 384, 640 …) */
 export const bildserver = (url: string, breite: number) =>
   verkleinert(url) ? `${BILDSERVER}/_next/image?url=${encodeURIComponent(url)}&w=${breite}&q=75` : url;
+/**
+ * The picture's address for showing AND for measuring it (schuhlage.ts): one download for both. The addition keeps it
+ * apart from a copy the browser may have from elsewhere, which must not be read.
+ */
+export const lesbar = (url: string) => (url.startsWith('https://') ? `${url}?mass` : url);
 export function fotoQuelle(url: string, sizes: string) {
-  if (!verkleinert(url)) return { src: url };
+  if (!verkleinert(url)) return { crossOrigin: 'anonymous' as const, src: lesbar(url) };
   const bei = (breite: number) => bildserver(url, breite);
   return { src: bei(640), srcSet: BREITEN.map((breite) => `${bei(breite)} ${breite}w`).join(', '), sizes };
 }
@@ -274,6 +279,9 @@ export function fotoQuelle(url: string, sizes: string) {
 /** How wide the photo is on a card of the start page and on the shoe's own page */
 export const FOTO_KARTE = '(max-width: 559px) 50vw, 400px';
 export const FOTO_SEITE = '(max-width: 919px) 92vw, min(46vw, 760px)';
+
+/** The picture a shoe's page opens with: the look kept on its card, else the shoe as delivered */
+export const startbild = ({ varianten, foto }: Modell, gewaehlt?: string) => gewaehlt ?? varianten[0]?.bild ?? foto;
 
 /** The photo a card showed, by shoe: the shoe's page shows it at once (it is in the browser already) until its big one is there */
 const gezeigt = new Map<string, string>();
@@ -285,8 +293,8 @@ const vorgeladen = new Set<string>();
 export function seitenfotoVorladen(url: string) {
   if (!url || vorgeladen.has(url)) return;
   vorgeladen.add(url);
-  const { src, srcSet, sizes } = fotoQuelle(url, FOTO_SEITE);
-  const link = Object.assign(document.createElement('link'), { rel: 'preload', as: 'image', href: src });
+  const { src, srcSet, sizes, crossOrigin } = { srcSet: undefined, sizes: '', crossOrigin: null, ...fotoQuelle(url, FOTO_SEITE) };
+  const link = Object.assign(document.createElement('link'), { rel: 'preload', as: 'image', crossOrigin, href: src });
   if (srcSet) {
     link.setAttribute('imagesrcset', srcSet);
     link.setAttribute('imagesizes', sizes);
@@ -298,7 +306,14 @@ export function seitenfotoVorladen(url: string) {
 document.addEventListener(
   'error',
   ({ target }) => {
-    if (!BILDSERVER || !(target instanceof HTMLImageElement) || !target.src.startsWith(BILDSERVER)) return;
+    if (!(target instanceof HTMLImageElement)) return;
+    // (a picture that may not be read is still shown)
+    if (target.crossOrigin && target.src.endsWith('?mass')) {
+      target.removeAttribute('crossorigin');
+      target.src = target.src.replace(/\?mass$/, '');
+      return;
+    }
+    if (!BILDSERVER || !target.src.startsWith(BILDSERVER)) return;
     const original = new URL(target.src).searchParams.get('url');
     target.removeAttribute('srcset');
     if (original) target.src = original;

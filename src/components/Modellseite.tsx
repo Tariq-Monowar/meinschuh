@@ -6,9 +6,9 @@ import { cn } from '@/lib/utils';
 import { Schimmer } from './Assistent';
 import { KNOPF, PfeilLinks, PfeilRechts } from './bausteine';
 import { usePartner } from './partner';
-import { useSchuhlagen, weicherRand } from './schuhlage';
+import { gleichGross, HOECHSTER, useSchuhlagen, weicherRand } from './schuhlage';
 import { useSeitentitel } from './seitentitel';
-import { FOTO_SEITE, fotoQuelle, kartenbild } from './modelle';
+import { FOTO_SEITE, fotoQuelle, kartenbild, startbild } from './modelle';
 import { useModell } from './useKollektion';
 
 const LEISE = [0.2, 0.8, 0.2, 1] as const;
@@ -19,7 +19,17 @@ export default function Modellseite({ id, variante }: { id: string; variante?: s
   const modell = useModell(id);
   /** The look the customer kept on the shoe's card; without one the shoe as delivered */
   const gewaehlt = modell?.varianten.find((eine) => eine.id === variante && eine.bild);
-  const foto = gewaehlt?.bild ?? modell?.foto;
+  /** Pointing at a ready design shows it big; it stays, and „Jetzt gestalten“ starts in what is seen */
+  const [gezeigt, setGezeigt] = useState<string | null>(null);
+  const design = modell?.varianten.find((eine) => eine.id === gezeigt && eine.bild) ?? gewaehlt;
+  const zuerst = modell && startbild(modell, gewaehlt?.bild);
+  const foto = design?.bild ?? zuerst;
+  const bilder = modell?.drei ? modell.varianten.flatMap(({ bild }) => bild ?? []) : [];
+  /** The pictures that are there: the others are fetched after the first, and the big one changes when the next is ready */
+  const [geladen, setGeladen] = useState<string[]>([]);
+  const lagen = useSchuhlagen(bilder, geladen.length > 0);
+  const [steht, setSteht] = useState<string>();
+  if (foto && foto !== steht && geladen.includes(foto)) setSteht(foto);
   useSeitentitel(modell?.name);
 
   const angaben = modell && [
@@ -41,7 +51,7 @@ export default function Modellseite({ id, variante }: { id: string; variante?: s
         <NichtGefunden />
       ) : (
         <div className="grid min-h-[calc(100vh-66px)] grid-cols-[repeat(auto-fit,minmax(min(100%,460px),1fr))] gap-3 p-3">
-          <div className="relative grid min-h-90 place-items-center overflow-hidden rounded-[32px] bg-[#f3f1ed] px-[6%] py-[9%]">
+          <div className="relative isolate grid min-h-90 place-items-center overflow-hidden rounded-[32px] bg-[#f3f1ed] px-[6%] py-[9%]">
             <Link
               href="/"
               className="absolute top-4 left-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-white/85 px-4 text-[15px] font-medium shadow-[0_1px_3px_rgba(0,0,0,.06),0_8px_22px_rgba(31,36,33,.08)] backdrop-blur-md transition-colors hover:bg-white"
@@ -49,7 +59,20 @@ export default function Modellseite({ id, variante }: { id: string; variante?: s
               <PfeilLinks />
               Alle Modelle
             </Link>
-            {modell && foto ? <Seitenfoto key={foto} id={modell.id} foto={foto} name={modell.name} /> : null}
+            {modell && foto && zuerst ? (
+              <span key={modell.id} style={{ aspectRatio: 1 / HOECHSTER }} className="relative block w-full max-w-215">
+                {[...new Set([zuerst, ...(geladen.length ? bilder : [])])].map((bild) => (
+                  <Seitenfoto
+                    key={bild}
+                    foto={bild}
+                    name={modell.name}
+                    sichtbar={bild === (steht ?? zuerst)}
+                    vorschau={bild === zuerst ? kartenbild(modell.id) : undefined}
+                    onDa={() => setGeladen((schon) => (schon.includes(bild) ? schon : [...schon, bild]))}
+                  />
+                ))}
+              </span>
+            ) : null}
           </div>
           {modell && angaben ? (
             <motion.div
@@ -84,24 +107,33 @@ export default function Modellseite({ id, variante }: { id: string; variante?: s
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.35, delay: 0.15 + i * 0.05, ease: LEISE }}
+                        className="h-full"
                       >
                         <Link
                           href={`/${modell.id}/gestalten?variante=${variante.id}`}
+                          onPointerEnter={(event) => {
+                            if (event.pointerType === 'mouse') setGezeigt(variante.id);
+                          }}
+                          onFocus={() => setGezeigt(variante.id)}
                           className={cn(
-                            'group flex flex-col overflow-hidden rounded-[18px] border bg-white transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_24px_rgba(31,36,33,.1)]',
-                            variante.id === gewaehlt?.id ? 'border-[#1f2421]' : 'border-[#ebe8e2] hover:border-[#d6d2c9]'
+                            'flex h-full flex-col overflow-hidden rounded-xl border bg-white transition-colors duration-200',
+                            variante.id === (design ?? modell.varianten[0]).id ? 'border-[#1f2421]' : 'border-[#e6e2da]'
                           )}
                         >
-                          <span className="block aspect-3/2 bg-[#f3f1ed]">
-                            <img
-                              src={variante.bild ?? modell.foto}
-                              alt=""
-                              className="size-full object-contain mix-blend-multiply transition-transform duration-300 group-hover:scale-105"
-                            />
+                          <span className="relative isolate grid aspect-4/3 place-items-center overflow-hidden bg-[#f1f0ed]">
+                            <span style={{ aspectRatio: 1 / HOECHSTER }} className="relative w-[88%]">
+                              <img
+                                {...fotoQuelle(variante.bild ?? modell.foto, '112px')}
+                                alt=""
+                                style={lagen[i] ? gleichGross(lagen[i]) : undefined}
+                                className={cn(
+                                  'absolute mix-blend-multiply',
+                                  lagen[i] ? 'h-auto max-w-none' : 'inset-0 size-full object-contain'
+                                )}
+                              />
+                            </span>
                           </span>
-                          <span className="truncate px-2.5 py-2 text-[13.5px] font-medium" title={variante.name}>
-                            {variante.name}
-                          </span>
+                          <span className="px-2.5 py-2 text-[13px] leading-[1.35] font-medium">{variante.name}</span>
                         </Link>
                       </motion.div>
                     ))}
@@ -110,7 +142,7 @@ export default function Modellseite({ id, variante }: { id: string; variante?: s
               ) : null}
               <div className="flex flex-wrap items-center gap-3">
                 <Link
-                  href={`/${modell.id}/gestalten${gewaehlt ? `?variante=${gewaehlt.id}` : ''}`}
+                  href={`/${modell.id}/gestalten${design ? `?variante=${design.id}` : ''}`}
                   className={cn(KNOPF, 'min-h-14 px-8 text-[17px]')}
                 >
                   Jetzt gestalten
@@ -135,36 +167,47 @@ export default function Modellseite({ id, variante }: { id: string; variante?: s
 }
 
 /**
- * The shoe's photo. Coming from the start page, the card's picture (in the browser already) shows at once; the
- * big one lies over it as soon as it is loaded – same photo, same place, so nothing jumps.
+ * One big picture of the shoe; those of all its designs lie on one another, equally big and on the same ground, so
+ * only the colours change. `vorschau`: coming from the start page, the card's picture (in the browser already) shows
+ * at once in the same place, until the big one is loaded.
  */
-function Seitenfoto({ id, foto, name }: { id: string; foto: string; name: string }) {
-  const [vorschau] = useState(() => kartenbild(id));
+function Seitenfoto({
+  foto,
+  name,
+  sichtbar,
+  vorschau,
+  onDa,
+}: {
+  foto: string;
+  name: string;
+  sichtbar: boolean;
+  vorschau?: string;
+  onDa: () => void;
+}) {
   const [da, setDa] = useState(false);
-  const [lage] = useSchuhlagen([foto], da);
-  const rand = lage ? weicherRand(lage) : undefined;
-  const gross = (
-    <img
-      {...fotoQuelle(foto, FOTO_SEITE)}
-      style={rand}
-      alt={name}
-      fetchPriority="high"
-      // (a picture from the cache may be loaded before React listens)
-      ref={(bild) => void (bild?.complete && bild.naturalWidth && setDa(true))}
-      onLoad={() => setDa(true)}
-      className={cn(
-        'w-full mix-blend-multiply transition-opacity duration-300',
-        vorschau && 'absolute inset-0 h-full object-contain',
-        vorschau && !da && 'opacity-0'
-      )}
-    />
-  );
-  if (!vorschau) return <span className="block w-full max-w-190">{gross}</span>;
+  const [lage] = useSchuhlagen([foto], true);
+  const platz = lage ? { ...gleichGross(lage), ...weicherRand(lage), WebkitMaskImage: undefined } : undefined;
+  const klasse = cn('absolute mix-blend-multiply', lage ? 'h-auto max-w-none' : 'inset-0 size-full object-contain');
+  const geladen = () => {
+    setDa(true);
+    onDa();
+  };
   return (
-    <span className="relative block w-full max-w-190">
-      <img src={vorschau} alt="" aria-hidden style={rand} className={cn('w-full mix-blend-multiply', da && 'invisible')} />
-      {gross}
-    </span>
+    <>
+      {vorschau && sichtbar && !da && lage !== undefined ? <img crossOrigin={vorschau.endsWith('?mass') ? 'anonymous' : undefined} src={vorschau} alt="" aria-hidden style={platz} className={klasse} /> : null}
+      <img
+        {...fotoQuelle(foto, FOTO_SEITE)}
+        alt={sichtbar ? name : ''}
+        aria-hidden={!sichtbar}
+        fetchPriority={sichtbar ? 'high' : 'low'}
+        // (a picture from the cache may be loaded before React listens)
+        ref={(bild) => void (bild?.complete && bild.naturalWidth && !da && geladen())}
+        onLoad={geladen}
+        style={platz}
+        // (shown once its place is known: it never jumps)
+        className={cn(klasse, 'transition-opacity duration-200', (!sichtbar || !da || lage === undefined) && 'opacity-0')}
+      />
+    </>
   );
 }
 
