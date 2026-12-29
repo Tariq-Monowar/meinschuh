@@ -8,7 +8,7 @@ import { Schimmer } from './Assistent';
 import { KNOPF, Lederstueck, Schalter, TEXTKNOPF, Textknopf } from './bausteine';
 import { zweiteLooks } from './auftaktlooks';
 import { lederName, merkeKarte } from './farben';
-import { BEIDE, FOTO_KARTE, fotoQuelle, merkeKartenbild, seitenfotoVorladen, startbild, type Modell } from './modelle';
+import { BEIDE, FOTO_KARTE, fotoQuelle, merkeKartenbild, ohneDoppelte, seitenfotoVorladen, startbild, type Modell } from './modelle';
 import { usePartner } from './partner';
 import { useSeitentitel } from './seitentitel';
 import { gleichGross, HOECHSTER, useSchuhlagen } from './schuhlage';
@@ -67,7 +67,9 @@ function zurueckNach(y: number) {
 export default function Startseite() {
   useSeitentitel('Dein Maßschuh');
   const partner = usePartner();
-  const kollektion = useKollektion();
+  const alle = useKollektion();
+  const modelle = useMemo(() => ohneDoppelte(alle.modelle), [alle.modelle]);
+  const kollektion = { ...alle, modelle };
   const [filter, setFilter] = useState(zuletzt);
   const aendern = (teil: Partial<Filter>) => setFilter((zuletzt = { ...filter, ...teil }));
 

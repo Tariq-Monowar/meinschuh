@@ -35,9 +35,8 @@ const VIEWS: Record<CameraView, ViewSpec> = {
   hinten: { turn: -52, lift: 9, from: -0.04, to: 0.4, fill: 1.02 },
 };
 
-/** Views from under the floor: the camera may stay there while the user turns the shoe. */
-const BELOW_FLOOR = new Set<CameraView>(['boden', 'sohle']);
-export const maxPolarAngle = (view: CameraView) => (BELOW_FLOOR.has(view) ? Math.PI - 0.05 : Math.PI / 2 - 0.05);
+/** The customer may turn the shoe over in every view, from the first step on, and see it from underneath. */
+export const MAX_POLAR_ANGLE = Math.PI - 0.05;
 
 export interface CameraPose {
   position: THREE.Vector3;

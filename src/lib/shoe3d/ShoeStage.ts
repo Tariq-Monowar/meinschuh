@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { maxPolarAngle, poseOf, type CameraPose, type CameraView } from './cameraViews';
+import { MAX_POLAR_ANGLE, poseOf, type CameraPose, type CameraView } from './cameraViews';
 import { FaintSole } from './faintSole';
 import { createLeatherMaterial, finishKey, type LeatherMaterial } from './leatherMaterial';
 import { installShoeShader } from './leatherShader';
@@ -235,6 +235,7 @@ export class ShoeStage {
     this.controls.enableDamping = !this.careful;
     this.controls.dampingFactor = 0.09;
     this.controls.rotateSpeed = 0.9;
+    this.controls.maxPolarAngle = MAX_POLAR_ANGLE;
     this.controls.addEventListener('change', this.onCameraMoved);
     this.controls.addEventListener('start', this.onHandOn);
     this.controls.addEventListener('end', this.onHandOff);
@@ -651,15 +652,12 @@ export class ShoeStage {
     const distance = to.position.distanceTo(to.target);
     this.controls.minDistance = Math.min(1.2, distance * 0.5);
     this.controls.maxDistance = Math.max(5.2, distance * 1.3);
-    this.controls.maxPolarAngle = maxPolarAngle(this.view);
     if (animate && !this.careful && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.glide = {
         from: { position: this.camera.position.clone(), target: this.controls.target.clone() },
         to,
         start: performance.now(),
       };
-      // (on the way from below the floor the camera passes angles the new view does not allow)
-      this.controls.maxPolarAngle = Math.PI;
     } else {
       this.glide = null;
       this.camera.position.copy(to.position);
@@ -692,10 +690,7 @@ export class ShoeStage {
     this.controls.target.lerpVectors(from.target, to.target, e);
     this.camera.position.setFromSpherical(at).add(this.controls.target);
     this.followCamera();
-    if (k >= 1) {
-      this.glide = null;
-      this.controls.maxPolarAngle = maxPolarAngle(this.view);
-    }
+    if (k >= 1) this.glide = null;
     this.dirty = true;
   }
 
@@ -884,9 +879,10 @@ export class ShoeStage {
     this.showCursor();
   }
 
-  /** Coming nearer with the wheel; off where the wheel has to scroll the page. */
+  /** Coming nearer with the wheel; off where the wheel has to scroll the page (there a finger moving up or down does, too). */
   setZoomable(on: boolean) {
     this.controls.enableZoom = on;
+    if (this.controls.enabled) this.canvas.style.touchAction = on ? 'none' : 'pan-y';
   }
 
   private showCursor() {
@@ -1004,7 +1000,6 @@ export class ShoeStage {
     // turned by hand; a mere click is none, even if the mouse gives a little
     if (this.hand && !this.placing && !(this.pointer?.dragging && !this.pointer.moved)) {
       this.glide = null;
-      this.controls.maxPolarAngle = Math.max(maxPolarAngle(this.view), this.controls.getPolarAngle());
       if (!this.turned) {
         this.turned = true;
         this.events.onTurned?.();

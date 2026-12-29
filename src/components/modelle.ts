@@ -254,6 +254,19 @@ export function ausSammlung(roh: SammlungSchuh): Modell {
 }
 
 /**
+ * The collection as the customer sees it: a 3D shoe the catalogue holds twice (Sibiu: same name, same parts, same
+ * designs) shows once. The other stays reachable by its address, for designs already sent.
+ */
+export function ohneDoppelte(modelle: Modell[]): Modell[] {
+  const da = new Set<string>();
+  return modelle.filter(({ drei, name, geschlecht, kategorie, teile, varianten }) => {
+    if (!drei) return true;
+    const wer = JSON.stringify([name.trim().toLowerCase(), geschlecht, kategorie, teile, varianten.map((eine) => eine.name)]);
+    return !da.has(wer) && Boolean(da.add(wer));
+  });
+}
+
+/**
  * Catalogue photos are big (PNG of ~650 KB): the partner app's image server sends them at the size shown, as WebP
  * (it does the same for its own catalogue, so they are ready there). Without it the original comes, see below.
  */

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Ref, type RefObject } from 'react';
 import Link from '@/lib/router';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Footprints, Layers, Palette, RotateCcw, Send, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+import { Check, Footprints, FlipVertical2, Layers, Palette, RotateCcw, Send, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 import { ApiFehler, createDesignAi } from '@/lib/api';
 import type { Outsole } from '@/lib/shoe3d/sole/soleData';
 import { LACE_COLORS } from '@/lib/leder';
@@ -20,7 +20,7 @@ import { lederName, merkeKarte } from './farben';
 import { ehrlicherText, kiAnfrage, kiAnwenden, senkelWunsch, type KiAntwort, type KiLage } from './ki';
 import { gewaehlteSohle, trittIn3d } from './laufsohlen';
 import { absenden, geteilterEntwurf, neueId } from './gesendet';
-import { fotoQuelle, type Modell, type Variante } from './modelle';
+import { fotoQuelle, SOHLENTEILE, type Modell, type Variante } from './modelle';
 import { NichtGefunden } from './Modellseite';
 import SchrittBoden from './SchrittBoden';
 import SchrittDetails from './SchrittDetails';
@@ -82,7 +82,7 @@ function anfangVon(schritt: number, modell: Modell): Stelle {
 }
 
 const MODI: { id: Modus; text: string; hinweis: string }[] = [
-  { id: 'kombi', text: 'Farbbereiche', hinweis: 'Tippe auf den Schuh, um einen Bereich zu wählen.' },
+  { id: 'kombi', text: 'Farbbereiche', hinweis: 'Tippe auf Leder oder Sohle, um die Farbe zu ändern.' },
   { id: 'einzeln', text: 'Einzelne Teile', hinweis: 'Tippe ein Teil an. Nur dieses Teil ändert sich.' },
   { id: 'ganz', text: 'Ganzer Schuh', hinweis: 'Eine Farbe für den ganzen Schuh.' },
 ];
@@ -344,13 +344,22 @@ function Gestalten({ modell, variante, vorlage }: { modell: Modell; variante: st
   const [blick, setBlick] = useState<Blick>(() => ({ ...blickAuf(anfang, modell, gruppen), teile: [] }));
   /** The place shown last. A tap on the shoe changes only this: there the part is in sight already */
   const stelle = useRef<Stelle>(anfang);
-  const merken = useCallback((neu: Stelle) => void (stelle.current = neu), []);
-  const zeigen = (neu: Stelle) => {
+  const angetippt = useRef(false);
+  /** A layer of the sole tapped on the shoe: its colours come into sight among the steps */
+  const [gesucht, setGesucht] = useState<{ stelle: Stelle } | null>(null);
+  const merken = useCallback((neu: Stelle) => {
+    stelle.current = neu;
+    angetippt.current = true;
+    setGesucht({ stelle: neu });
+  }, []);
+  /** `immer`: asked for by a button, so the shoe turns in any case */
+  const zeigen = (neu: Stelle, immer = false) => {
     const noch = stelle.current === neu;
-    merken(neu);
+    stelle.current = neu;
     const { ansicht, teile } = blickAuf(neu, modell, gruppen);
-    // (a new leather shows from every side: a shoe turned by hand stays as it is)
-    if (noch && ansicht === 'ganz') return;
+    // (a new leather shows from every side, and what was tapped is in sight: a shoe turned by hand stays as it is)
+    if (noch && !immer && (ansicht === 'ganz' || angetippt.current)) return;
+    angetippt.current = false;
     setBlick({ ansicht, teile: noch ? [] : teile });
   };
   const gehe = (nr: number) => {
@@ -387,6 +396,23 @@ function Gestalten({ modell, variante, vorlage }: { modell: Modell; variante: st
     if (schritte && schritte.getBoundingClientRect().top < parseFloat(getComputedStyle(schritte).scrollMarginTop))
       schritte.scrollIntoView({ behavior: 'smooth' });
   }, [stand.schritt]);
+  useEffect(() => {
+    if (!gesucht || !Object.keys(SOHLENTEILE).includes(gesucht.stelle)) return;
+    // (the step before still fades out: its place is taken a moment later)
+    let nochmal = 40;
+    const suche = () => {
+      const ziel = rollen.current?.querySelector<HTMLElement>(`[data-stelle="${gesucht.stelle}"]`);
+      if (ziel) {
+        window.clearInterval(uhr);
+        ziel.style.scrollMarginTop = 'calc(var(--schuh, 0px) + 16px)';
+        ziel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const ring = { boxShadow: '0 0 0 10px #f1ede4', backgroundColor: '#f1ede4', borderRadius: '6px' };
+        ziel.animate([ring, { ...ring, offset: 0.6 }, { ...ring, boxShadow: '0 0 0 10px transparent', backgroundColor: 'transparent' }], 1600);
+      } else if (!--nochmal) window.clearInterval(uhr);
+    };
+    const uhr = window.setInterval(suche, 50);
+    return () => window.clearInterval(uhr);
+  }, [gesucht]);
 
   const weiter = async () => {
     if (sendet) return;
@@ -683,7 +709,7 @@ function Buehne({
   laufsohle: Outsole | null;
   blick: Blick;
   /** Turns the shoe to a place */
-  zeigen: (stelle: Stelle) => void;
+  zeigen: (stelle: Stelle, immer?: boolean) => void;
   /** Only takes down that the customer is at a place now */
   merken: (stelle: Stelle) => void;
   griff: Ref<Buehne3dGriff>;
@@ -704,7 +730,12 @@ function Buehne({
   const finishes = useMemo(() => aussehen(modell, jetzt), [modell, jetzt]);
   const { boden, bild } = jetzt;
   const sohle = useMemo(() => sohleIn3d(modell, { boden, bild }, laufsohle), [modell, boden, bild, laufsohle]);
-  const waehlbar = useMemo(() => new Set([...modell.teile.map(({ id }) => id), 'laces']), [modell]);
+  const waehlbar = useMemo(
+    () => new Set([...modell.teile.map(({ id }) => id), 'laces', ...Object.values(SOHLENTEILE)]),
+    [modell]
+  );
+  /** The chosen Laufsohle brings its heel along: it is one piece with it */
+  const eigenerAbsatz = Boolean(laufsohle?.heelMm);
   const getippt = useCallback(
     (teil: string) => {
       // (the customer takes the shoe in hand: the steps come back, at the place they tapped)
@@ -713,14 +744,21 @@ function Buehne({
         merken('senkel');
         return schritt(DETAILS);
       }
+      const schicht = Object.keys(SOHLENTEILE).find((eine) => SOHLENTEILE[eine] === teil) as Stelle | undefined;
+      if (schicht) {
+        const unten = schicht === 'laufsohle' || (schicht === 'absatzkeil' && eigenerAbsatz);
+        merken(unten ? 'laufsohle' : schicht);
+        return schritt(unten ? LAUFSOHLE : BODEN);
+      }
       const gruppe = jetzt.teile[teil] ?? 0;
       merken(`leder:${gruppe}`);
       schritt(LEDER);
       setzen(modus === 'einzeln' ? { teil } : { gruppe });
     },
-    [schritt, setzen, merken, modus, jetzt.teile, chatOffen]
+    [schritt, setzen, merken, modus, jetzt.teile, chatOffen, eigenerAbsatz]
   );
 
+  const vonUnten = blick.ansicht === 'sohle';
   const GLAS = 'bg-white/85 shadow-[0_1px_3px_rgba(0,0,0,.06),0_8px_22px_rgba(31,36,33,.08)] backdrop-blur-md';
 
   return (
@@ -753,6 +791,20 @@ function Buehne({
       ) : (
         <Foto modell={modell} gruppen={gruppen} />
       )}
+      {drei ? (
+        <button
+          type="button"
+          aria-pressed={vonUnten}
+          onClick={() => zeigen(vonUnten ? 'ganz' : 'laufsohle', true)}
+          className={cn(
+            GLAS,
+            'absolute right-4 bottom-42 z-2 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-4 text-[14.5px] font-medium transition-colors hover:bg-white max-[980px]:right-3 max-[980px]:bottom-41 max-[980px]:min-h-10 max-[980px]:px-3.5 max-[980px]:text-[13.5px]'
+          )}
+        >
+          <FlipVertical2 aria-hidden className="size-4.5" strokeWidth={1.8} />
+          {vonUnten ? 'Von der Seite' : 'Von unten'}
+        </button>
+      ) : null}
 
       {/* (while the assistant works, a soft light breathes round the shoe: something is happening for the customer) */}
       <AnimatePresence>
