@@ -67,11 +67,7 @@ export default function Danke({
           {geaendert
             ? `Deine Änderung an ${modell} liegt jetzt bei deinem Techniker.`
             : `Dein ${modell} liegt jetzt bei deinem Techniker.`}{' '}
-          Er ergänzt Maße, Sohlenaufbau und Innenleben und meldet sich
-          mit dem Preis bei dir.
-        </p>
-        <p className="-mt-2 max-w-115 text-[16px] text-[#5b605c]">
-          Noch etwas ändern? Deinen Entwurf findest du auf der Startseite.
+          Er ergänzt Maße, Sohlenaufbau und Innenleben.
         </p>
         <div>
           <Link href="/" className={KNOPF}>
