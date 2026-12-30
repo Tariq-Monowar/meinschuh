@@ -22,6 +22,9 @@ export interface Welt {
   belt?: { heightMm: number; thickMm: number; run: 'oberleder' | 'gesamt' };
 }
 
+/** How thick a welt of this material is made, mm; any other is as thick as the one the shoe was delivered with. */
+export const WELT_MM: Partial<Record<Welt['material'], number>> = { eva: 2 };
+
 /** What can be chosen for a built sole: one shoe's. */
 export interface SoleChoice {
   /** Heights of the EVA under the welt, mm, at the heel, the ball and the tip of the toe; null: not chosen yet. */

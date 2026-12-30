@@ -66,13 +66,16 @@ function foamGrain(): THREE.DataTexture {
   return texture;
 }
 
-/** Ribbed welt: even notches across the strip, wheeled in; one is this wide, mm. Light and dark from `low` to 255. */
+/**
+ * Ribbed welt: even notches across the strip, wheeled in; one is this wide, mm. Light and dark from `low` to 255;
+ * the higher `edge`, the narrower the light on top of each rib.
+ */
 const RIB_MM = 2.4;
-function ribs(low: number, colour: boolean): THREE.DataTexture {
+function ribs(low: number, colour: boolean, edge = 0.5): THREE.DataTexture {
   const size = 64;
   const data = new Uint8Array(size * 4);
   for (let i = 0; i < size; i++) {
-    const v = low + (255 - low) * Math.sqrt(Math.sin((Math.PI * (i + 0.5)) / size));
+    const v = low + (255 - low) * Math.sin((Math.PI * (i + 0.5)) / size) ** edge;
     data.set([v, v, v, 255], i * 4);
   }
   const texture = new THREE.DataTexture(data, size, 1);
@@ -85,6 +88,20 @@ function ribs(low: number, colour: boolean): THREE.DataTexture {
   if (colour) texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
   return texture;
+}
+
+/**
+ * Shade does not show on black: there the light on top of the ribs draws the notches, as on real black leather.
+ * Leather darker than this (0–1) counts as black; so much white is in the light on its ribs.
+ */
+const BLACK = 0.1;
+const RIB_SHINE = 0.1;
+const WHITE = new THREE.Color('#ffffff');
+
+/** How light a colour looks as its hex says it, 0–1. */
+function lightness(color: string) {
+  const hex = parseInt(color.slice(1), 16);
+  return (0.2126 * (hex >> 16) + 0.7152 * ((hex >> 8) & 255) + 0.0722 * (hex & 255)) / 255;
 }
 
 const WELT_LOOK: Record<Welt['material'], { roughness: number; specular: number; grain: number }> = {
@@ -116,7 +133,7 @@ export class SoleMaterials {
     bumpScale: 1.6 * MM,
   });
   private readonly grain = foamGrain();
-  private ribs: { notches: THREE.Texture; shade: THREE.Texture } | null = null;
+  private ribs: { notches: THREE.Texture; shade: THREE.Texture; shine: THREE.Texture } | null = null;
   private readonly layers: THREE.MeshPhysicalMaterial[] = [];
   private readonly paint = {
     /** The colour as its hex says it, not as linear light. */
@@ -166,8 +183,9 @@ export class SoleMaterials {
     const { welt } = this;
     const look = WELT_LOOK[material];
     const ribbed = style === 'gerippt';
-    if (ribbed) this.ribs ??= { notches: ribs(42, false), shade: ribs(140, true) };
-    const map = ribbed ? this.ribs!.shade : null;
+    const black = ribbed && lightness(color) < BLACK;
+    if (ribbed) this.ribs ??= { notches: ribs(42, false), shade: ribs(140, true), shine: ribs(40, true, 2) };
+    const map = ribbed ? this.ribs![black ? 'shine' : 'shade'] : null;
     if (map !== welt.map) welt.needsUpdate = true;
     welt.map = map;
     welt.bumpMap = ribbed ? this.ribs!.notches : this.grain;
@@ -175,6 +193,7 @@ export class SoleMaterials {
     welt.roughness = look.roughness;
     welt.specularIntensity = look.specular;
     welt.color.set(color);
+    if (black) welt.color.lerp(WHITE, RIB_SHINE);
   }
 
   /** Colours the rubber; gives the underside's material once its picture is there (none: the plain rubber). */
@@ -237,6 +256,7 @@ export class SoleMaterials {
     this.release?.();
     this.ribs?.notches.dispose();
     this.ribs?.shade.dispose();
+    this.ribs?.shine.dispose();
     for (const thing of [...this.layers, this.rubber, this.tread, this.grain]) thing.dispose();
   }
 }

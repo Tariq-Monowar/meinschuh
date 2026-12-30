@@ -5,7 +5,7 @@ import type { ShoeModel, Vec3 } from '../types';
 import { WALL_STEP, WELT_FACE_MM, measureSole, type MeasuredSole } from './measureSole';
 import type { Outline } from './outline';
 import { BALL_POINT, HEEL_BREAST, HEEL_POINT, sideProfile, smooth, type SideProfile } from './sideProfile';
-import { MAX_LAYERS, resolveHeights, type EvaLayer, type SoleChoice, type Welt } from './soleData';
+import { MAX_LAYERS, WELT_MM, resolveHeights, type EvaLayer, type SoleChoice, type Welt } from './soleData';
 import { createLoft, type Loft, type Point } from './soleLoft';
 import { SoleMaterials } from './soleMaterials';
 
@@ -89,6 +89,8 @@ export class BuiltSole {
   private readonly heelOutsole: Body;
   private readonly stitches: THREE.InstancedMesh;
   private readonly spot = new THREE.Vector3();
+  /** Thickness of the welt as it lies now. */
+  private weltMm = 0;
   /** The side of the sole the camera looks at. */
   private readonly seen: 1 | -1;
 
@@ -134,14 +136,7 @@ export class BuiltSole {
     );
     this.stitches.frustumCulled = false;
 
-    // the welt and its seam follow the upper, whatever the heights: placed once
-    this.welt.loft.update({
-      shape: (q, side, r) => {
-        const s = full(q);
-        const [out, down] = WELT[r];
-        return this.onWelt(s, side, at.feather(s) + at.lift(s, side) - (down ?? at.weltMm), out);
-      },
-    });
+    // the seam follows the upper, whatever the heights: placed once
     this.sew();
 
     const { group } = this;
@@ -194,8 +189,11 @@ export class BuiltSole {
   /** Builds it to this choice and stands the shoe on it, in place of the delivered sole. */
   shape(choice: SoleChoice) {
     const { at, spot } = this;
-    const { feather, weltMm, edge, pull, lift } = at;
+    const { feather, edge, pull, lift } = at;
     const { outsole, heelInnerMm, heelOuterMm, frontRoll } = choice;
+    // (the EVA under it keeps its heights: on a thinner welt the shoe stands that much lower)
+    const weltMm = (choice.welt && WELT_MM[choice.welt.material]) ?? at.weltMm;
+    this.layWelt(weltMm);
     const heights = resolveHeights(choice, at.heights);
     // (a sole with a heel of its own: that is a block, as high as the sole brings it along)
     const ownHeel = outsole.heelMm !== undefined;
@@ -334,6 +332,20 @@ export class BuiltSole {
     this.shoe.tilt.updateMatrixWorld(true);
   }
 
+  /** The welt follows the upper, whatever the heights: only another thickness changes it. */
+  private layWelt(mm: number) {
+    if (mm === this.weltMm) return;
+    this.weltMm = mm;
+    const { feather, lift } = this.at;
+    this.welt.loft.update({
+      shape: (q, side, r) => {
+        const s = full(q);
+        const [out, down] = WELT[r];
+        return this.onWelt(s, side, feather(s) + lift(s, side) - (down ?? mm), out);
+      },
+    });
+  }
+
   /** Point on the welt, `out` mm outside the sole's edge. */
   private onWelt(s: number, side: 1 | -1, y: number, out: number): Point {
     const { edge, pull } = this.at;
@@ -407,8 +419,8 @@ export class BuiltSole {
     at: EdgePoint,
     block: boolean
   ) {
-    const { feather, lift, weltMm } = this.at;
-    const top = (s: number) => feather(s) - weltMm;
+    const { feather, lift } = this.at;
+    const top = (s: number) => feather(s) - this.weltMm;
     const whole = run === 'gesamt';
     /** A point `out` mm outside what the band covers at height y (the band ending at `end`). */
     const surface = (s: number, side: 1 | -1, y: number, out: number, end: number): Point => {
