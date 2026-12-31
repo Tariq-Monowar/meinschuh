@@ -9,6 +9,8 @@ export interface Sohle {
   id: string;
   name: string;
   image: string;
+  /** One short line for the customer */
+  kurz: string;
   description: string;
   brand: string;
   material: string;
@@ -24,31 +26,14 @@ export interface Sohle {
 /** The groups of the catalogue, as the partner's order form has them */
 export type Sohlengruppe = 'platte' | 'laufsohle' | 'absatz';
 
-/**
- * Laufsohlen that exist as a 3D model: catalogue title → id of the tread. `bild`: a rendered picture of the sheet (no
- * photo of it), only until the catalogue has one. Those of the group `absatz` bring a heel of
- * their own: the catalogue's Stärke is that heel, `vorn` what the sole measures at the front (Newflex: its description;
- * Roccia 1136: 8 mm in the partner's older sole list and at the dealers, with the same 24.5 mm heel).
- */
-const LAUFSOHLEN: { art: OutsoleId; gruppe: Sohlengruppe; label: string; title: RegExp; vorn?: number; bild?: string }[] = [
-  { art: 'astro-star', gruppe: 'platte', label: 'NORA Astro Star', title: /astro\s*star/i },
-  { art: 'safe-walking-7120', gruppe: 'platte', label: 'VIBRAM Safe Walking', title: /safe\s*walking/i, bild: '/konfigurator/sohle/safe-walking-foto.webp' },
-  { art: 'trekking', gruppe: 'platte', label: 'VIBRAM Megalug', title: /megalug/i },
-  { art: 'netzprofil', gruppe: 'platte', label: 'VIBRAM Ciliegio', title: /ciliegio/i },
-  { art: 'zeus-su621', gruppe: 'laufsohle', label: 'SVIG Zeus', title: /zeus/i },
-  { art: 'friedrich', gruppe: 'laufsohle', label: 'VIBRAM Friedrich', title: /friedrich/i },
-  { art: 'zegama', gruppe: 'laufsohle', label: 'VIBRAM Zegama', title: /zegama/i },
-  { art: 'jumping-519', gruppe: 'laufsohle', label: 'SVIG Jumping', title: /jumping/i },
-  { art: 'roccia-newflex', gruppe: 'absatz', label: 'VIBRAM Roccia Newflex', title: /roccia.*newflex/i, vorn: 10.5 },
-  { art: 'roccia-1136', gruppe: 'absatz', label: 'VIBRAM Roccia 1136, separater Absatz', title: /roccia\s*1136.*separat/i, vorn: 8 },
-  { art: 'roccia-1136-caramel', gruppe: 'absatz', label: 'VIBRAM Roccia 1136', title: /roccia\s*1136(?!.*separat)/i, vorn: 8 },
-];
+/** The admin's categories as the page groups them; a Schalensohle is the technician's choice */
+const GRUPPE: Record<string, Sohlengruppe> = { plate: 'platte', walking: 'laufsohle', Laufsohle_mit_Absatz: 'absatz' };
 
 export interface Laufsohle {
-  art: OutsoleId;
+  /** The tread the 3D shoe shows; null: plain rubber */
+  profil: OutsoleId | null;
   gruppe: Sohlengruppe;
-  label: string;
-  /** mm at the front, of a sole with a heel of its own */
+  /** mm at the front, of a sole with a heel of its own: the catalogue's Stärke is that heel */
   vorn?: number;
   item: Sohle;
 }
@@ -86,7 +71,8 @@ function alsSohle(eintrag: SohlenEintrag): Sohle {
   return {
     id: eintrag.id,
     name: eintrag.title,
-    image: eintrag.image,
+    image: eintrag.image ?? '',
+    kurz: eintrag.short_text?.trim() ?? '',
     description: eintrag.description ?? '',
     brand: eintrag.brand,
     material: eintrag.material,
@@ -98,14 +84,17 @@ function alsSohle(eintrag: SohlenEintrag): Sohle {
   };
 }
 
-/** The Laufsohlen with a 3D model that can be delivered. One that comes in several sizes is the technician's choice. */
+/** The admin's Laufsohlen that can be delivered, in the admin's order. One that comes in several sizes is the technician's choice. */
 const laufsohlenAus = (eintraege: SohlenEintrag[]): Laufsohle[] =>
-  LAUFSOHLEN.flatMap(({ title, bild, ...sohle }) => {
-    const eintrag = eintraege.find(
-      (einer) => einer.isActive && title.test(einer.title) && einer.availability !== 'unavailable' && (einer.sizes?.length ?? 0) < 2
-    );
-    return eintrag ? [{ ...sohle, item: alsSohle({ ...eintrag, image: eintrag.image || bild || '' }) }] : [];
-  });
+  eintraege
+    .filter(({ isActive, availability, sizes, title }) => isActive && title && availability !== 'unavailable' && (sizes?.length ?? 0) < 2)
+    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.title.localeCompare(b.title, 'de'))
+    .flatMap((eintrag) => {
+      const gruppe = GRUPPE[eintrag.category ?? ''];
+      if (!gruppe) return [];
+      const vorn = gruppe === 'absatz' ? eintrag.front_mm : null;
+      return [{ profil: eintrag.tread_3d ?? null, gruppe, ...(vorn && { vorn }), item: alsSohle(eintrag) }];
+    });
 
 async function laden() {
   const eintraege: SohlenEintrag[] = [];

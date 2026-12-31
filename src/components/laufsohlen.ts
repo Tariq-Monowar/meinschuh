@@ -8,35 +8,11 @@ export const GRUPPEN: { gruppe: Sohlengruppe; titel: string; text: string }[] = 
   { gruppe: 'absatz', titel: 'Mit Absatz', text: 'Hinten höher: Die Sohle bringt ihren eigenen Absatz mit.' },
 ];
 
-/** What the catalogue does not say in the customer's words (texts of the design) */
-const TEXTE: { muster: RegExp; kurz: string; text: string; tags: string[] }[] = [
-  {
-    muster: /astro/i,
-    kurz: 'Bewährtes Profil, hält lange',
-    text: 'Klassische Gummisohle mit bewährtem Profil für sicheren Halt und hohe Abriebfestigkeit. Ideal für orthopädische Maßschuhe im Alltag und vielseitige Versorgungen.',
-    tags: ['Individualbau', 'Klassiker'],
-  },
-  { muster: /safe walking|7120/i, kurz: 'Rutschfest auf nassen Böden', text: '', tags: ['Sicherheit', 'Alltag'] },
-  { muster: /megalug/i, kurz: 'Grobes Profil für draußen', text: '', tags: ['Outdoor', 'Wandern'] },
-  { muster: /ciliegio/i, kurz: 'Feines Wellenprofil, dezent', text: '', tags: ['Individualbau', 'Leicht'] },
-  { muster: /zeus/i, kurz: 'Leicht, flexibel, dämpft gut', text: '', tags: ['Leicht', 'Vielseitig'] },
-  { muster: /friedrich/i, kurz: 'Griffig auf vielen Böden', text: '', tags: ['Vielseitig'] },
-  { muster: /zegama/i, kurz: 'Starker Halt auf Schotter und Fels', text: '', tags: ['Trail', 'Outdoor'] },
-  { muster: /jumping/i, kurz: 'Tiefe, breite Stollen', text: '', tags: ['Outdoor'] },
-  { muster: /newflex/i, kurz: 'Kräftiges Profil, dabei leicht', text: '', tags: ['Outdoor', 'Leicht'] },
-  { muster: /1136.*separat/i, kurz: 'Absatz als eigenes Teil, hält lange', text: '', tags: ['Robust', 'Langlebig'] },
-  { muster: /1136/i, kurz: 'Tiefes Profil, extrem robust', text: '', tags: ['Berg', 'Outdoor'] },
-];
-
-export function sohlenTexte({ item }: Laufsohle) {
-  const bekannt = TEXTE.find(({ muster }) => muster.test(item.name));
-  const tags = item.applications;
-  return {
-    kurz: bekannt?.kurz ?? sohlenmaterialDe(item.material),
-    text: item.description.trim() || bekannt?.text || '',
-    tags: tags.length ? tags : (bekannt?.tags ?? []),
-  };
-}
+export const sohlenTexte = ({ item }: Laufsohle) => ({
+  kurz: item.kurz || sohlenmaterialDe(item.material),
+  text: item.description.trim(),
+  tags: item.applications,
+});
 
 const mm = (wert: number) => `${wert.toLocaleString('de-DE')} mm`;
 export function sohlenAngaben({ gruppe, item }: Laufsohle) {
@@ -57,7 +33,7 @@ export const gummiHex = (sohle: Laufsohle, farbe: string) => GUMMI[farbe] ?? soh
 /** The sole as the 3D shoe wears it; one with a heel of its own is thinner at the front than at the back */
 export function trittIn3d(sohle: Laufsohle, farbe: string): Outsole {
   const staerke = sohle.item.thickness[0] || 4;
-  const { art: id, vorn } = sohle;
+  const { profil: id, vorn } = sohle;
   return { id, color: gummiHex(sohle, farbe), mm: vorn ?? staerke, ...(vorn && { heelMm: Math.max(staerke, vorn) }) };
 }
 
