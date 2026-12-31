@@ -112,6 +112,8 @@ export interface SammlungSchuh {
     sicht?: Record<string, number[]>;
     hoehen?: [number, number, number];
     eigenLook?: Record<string, OwnFinish>;
+    /** Heel and midsole of its sole are one piece: there is no Absatzkeil to colour */
+    absatzEinteilig?: boolean;
   } | null;
   designs: {
     id: string;
@@ -237,6 +239,7 @@ export function ausSammlung(roh: SammlungSchuh): Modell {
           outerZ: config.outerZ,
           innerZ: LINKE_MODELLE.test(dateiname(roh.three_d_model)) ? -1 : 1,
           own: config.eigenLook,
+          heelOnePiece: config.absatzEinteilig,
         },
         poster,
         futter: config.futter ?? null,

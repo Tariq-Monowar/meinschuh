@@ -54,7 +54,7 @@ export default function SchrittFertig({
     { titel: 'Details', text: detailText(modell, jetzt, futterfarben), punkt: null, schritt: 1 },
     {
       titel: 'Boden',
-      text: `Rahmen ${rahmenName(jetzt.boden.rahmen)}, Zwischensohle ${bodenName(jetzt.boden.zwischensohle)}, ${sohle?.gruppe === 'absatz' ? 'Absatz von der Laufsohle' : `Absatzkeil ${bodenName(jetzt.boden.absatzkeil)}`}`,
+      text: `Rahmen ${rahmenName(jetzt.boden.rahmen)}, Zwischensohle ${bodenName(jetzt.boden.zwischensohle)}, ${sohle?.gruppe === 'absatz' ? 'Absatz von der Laufsohle' : modell.drei?.stage.heelOnePiece ? 'Absatz im selben Stück' : `Absatzkeil ${bodenName(jetzt.boden.absatzkeil)}`}`,
       punkt: <Punkt farbe={bodenHex(jetzt.boden.zwischensohle)} />,
       schritt: 2,
     },

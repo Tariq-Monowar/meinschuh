@@ -65,6 +65,8 @@ export interface ShoeModel {
   outerZ: 1 | -1;
   /** Which side of z is the inner side of the foot (some models are left shoes, shown from the side of their photo). */
   innerZ: 1 | -1;
+  /** The sole's heel and midsole are one piece (as the 3D project's `heelOnePiece`): no wedge of its own to see. */
+  heelOnePiece?: boolean;
   /**
    * The delivered look of some objects finished otherwise, by mesh name (as the 3D project's `ownLeather`): a croco
    * delivered as a mirror gets a satin shine and no normal map, a foiled heel its colour … Unset: as delivered.

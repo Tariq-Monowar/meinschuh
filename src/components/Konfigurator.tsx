@@ -525,7 +525,11 @@ function Gestalten({ modell, variante, vorlage }: { modell: Modell; variante: st
                 {stand.schritt === DETAILS ? (
                   <SchrittDetails modell={modell} steuerung={steuerung} futterkarte={futterkarte} />
                 ) : null}
-                {stand.schritt === BODEN ? <SchrittBoden steuerung={steuerung} eigenerAbsatz={sohle?.gruppe === 'absatz'} /> : null}
+                {stand.schritt === BODEN ? <SchrittBoden
+                    steuerung={steuerung}
+                    eigenerAbsatz={sohle?.gruppe === 'absatz'}
+                    einteilig={Boolean(modell.drei?.stage.heelOnePiece)}
+                  /> : null}
                 {stand.schritt === LAUFSOHLE ? <SchrittLaufsohle steuerung={steuerung} sohlen={sohlen} /> : null}
                 {stand.schritt === FERTIG ? (
                   <SchrittFertig

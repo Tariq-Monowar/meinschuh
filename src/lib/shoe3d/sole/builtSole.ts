@@ -97,7 +97,7 @@ export class BuiltSole {
   /** Throws where the model has no sole that could be measured. */
   constructor(
     private readonly shoe: LoadedShoe,
-    model: ShoeModel,
+    private readonly model: ShoeModel,
     textures: LeatherTextures
   ) {
     const measured = measureSole(shoe, model);
@@ -255,9 +255,15 @@ export class BuiltSole {
         });
       });
     };
-    stack(this.midsole, choice.midsole, heights.ball, full, p.top, p.mid, true);
     const heelLayers = ownHeel ? [{ color: outsole.color, mm: null }] : choice.heel;
+    // (one piece: the lowest midsole layer goes down under the heel; a heel chosen in another colour stays one of its own)
+    const joined =
+      Boolean(this.model.heelOnePiece) &&
+      !ownHeel &&
+      heelLayers.every(({ color }) => color.toLowerCase() === choice.midsole[choice.midsole.length - 1].color.toLowerCase());
+    stack(this.midsole, choice.midsole, heights.ball, full, p.top, joined ? p.bottom : p.mid, true);
     stack(this.heel, heelLayers, heights.heel - heights.ball, stations(0, p.heelEnd), p.mid, p.bottom, false);
+    if (joined) for (const { mesh } of this.heel) mesh.visible = false;
 
     // the outsole glued under it, its lower edge rounded
     const O = outsole.mm;

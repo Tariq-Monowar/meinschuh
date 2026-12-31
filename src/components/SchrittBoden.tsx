@@ -15,10 +15,13 @@ const SCHICHTEN: { id: keyof Bodenfarben; titel: string; text: string }[] = [
 export default function SchrittBoden({
   steuerung: { stand, aendern },
   eigenerAbsatz,
+  einteilig,
 }: {
   steuerung: EntwurfSteuerung;
   /** The chosen Laufsohle brings its heel along: there is no Absatzkeil */
   eigenerAbsatz: boolean;
+  /** Heel and midsole of this model are one piece: the heel wears the midsole's colour */
+  einteilig: boolean;
 }) {
   const { boden } = stand.jetzt;
   const faerben = (neu: Partial<Bodenfarben>) => aendern({ boden: { ...boden, ...neu }, bodenSelbst: true });
@@ -50,8 +53,10 @@ export default function SchrittBoden({
           <p className="mb-2.5 text-[14px] text-[#6b706c]">{text}</p>
           {id === 'absatzkeil' && eigenerAbsatz ? (
             <Hinweis>Deine Laufsohle bringt ihren eigenen Absatz mit. Ein Keil ist nicht nötig.</Hinweis>
+          ) : id === 'absatzkeil' && einteilig ? (
+            <Hinweis>Bei diesem Modell sind Absatz und Zwischensohle ein Stück und haben dieselbe Farbe.</Hinweis>
           ) : (
-            <Farben ist={(name) => boden[id] === name} onWahl={(name) => faerben({ [id]: name })} />
+            <Farben ist={(name) => boden[id] === name} onWahl={(name) => faerben(einteilig ? { zwischensohle: name, absatzkeil: name } : { [id]: name })} />
           )}
         </div>
       ))}
