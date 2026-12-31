@@ -1,5 +1,4 @@
 import { kundenZugang, kundenZugangAus } from './zugang';
-import type { OutsoleId } from './shoe3d/sole/soleData';
 
 type Anfrage = { params?: Record<string, string | number | boolean | null | undefined>; body?: unknown; methode?: 'PATCH'; timeout?: number; signal?: AbortSignal };
 
@@ -137,9 +136,10 @@ export interface SohlenEintrag {
   sizes?: number[] | null;
   applications?: string[] | null;
   recommended_applications?: string[] | null;
-  /** One short line for the customer, the tread of the 3D shoe, mm at the front of a sole with its own heel */
+  /** One short line for the customer, the picture of the tread on the 3D shoe (and the mm it covers, where it repeats), mm at the front of a sole with its own heel */
   short_text?: string | null;
-  tread_3d?: OutsoleId | null;
+  tread_3d?: string | null;
+  tread_tile?: number[] | null;
   front_mm?: number | null;
   sortOrder?: number | null;
   isActive: boolean;

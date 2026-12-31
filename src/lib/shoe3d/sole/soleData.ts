@@ -51,11 +51,20 @@ export const MAX_LAYERS = 4;
 export interface Outsole {
   /** null: none picked yet, or one there is no picture of: plain rubber, never an invented tread. */
   id: OutsoleId | null;
+  /** The tread from the admin's sole catalogue; stands before `id`, which older orders have */
+  tread?: Tread | null;
   color: string;
   /** Thickness at the front. */
   mm: number;
   /** A sole with a heel of its own: how high that is, in the same rubber. */
   heelMm?: number;
+}
+
+/** A grey picture of a tread */
+export interface Tread {
+  url: string;
+  /** Sheet rubber: one picture covers this many mm (width, height) and repeats. Without: the picture is the whole sole. */
+  tile?: [number, number];
 }
 
 export type OutsoleId =

@@ -141,7 +141,8 @@ export class SoleMaterials {
     uGroove: { value: 0 },
     uShine: { value: 0 },
   };
-  private id: OutsoleId | null = null;
+  /** The tread on the sole now: its picture and size */
+  private worn: string | null = null;
   private underside: Promise<THREE.Material> = Promise.resolve(this.tread);
   private release: (() => void) | null = null;
 
@@ -197,10 +198,10 @@ export class SoleMaterials {
   }
 
   /** Colours the rubber; gives the underside's material once its picture is there (none: the plain rubber). */
-  setOutsole({ id, color }: Outsole): Promise<THREE.Material> {
+  setOutsole({ id, tread, color }: Outsole): Promise<THREE.Material> {
     this.rubber.color.set(color);
-    if (!id) {
-      this.id = null;
+    if (!tread && !id) {
+      this.worn = null;
       return Promise.resolve(this.rubber);
     }
     // The pictures show black rubber, with nearly black grooves, and little light reaches the underside: white
@@ -214,30 +215,32 @@ export class SoleMaterials {
     uShine.value = 0.3725 * (1 - light) * (1 - light);
     // (hardly any light comes from the floor: black rubber takes more of it, or its tread is not to be seen)
     this.tread.color.setScalar(1 + 0.8 * light * light + 1.6 * (1 - light) ** 4);
-    if (id !== this.id) {
-      this.id = id;
-      this.underside = this.load(id);
+    const key = tread ? `${tread.url}|${tread.tile}` : id!;
+    if (key !== this.worn) {
+      this.worn = key;
+      this.underside = tread
+        ? this.load(key, tread.url, tread.tile ? { width: tread.tile[0], height: tread.tile[1], seamless: true } : null)
+        : this.load(key, `${FOLDER}/${id}-v${VERSION[id!] ?? 1}.webp`, TREADS[id!]);
     }
     return this.underside;
   }
 
-  private async load(id: OutsoleId): Promise<THREE.Material> {
-    const sheet = TREADS[id];
+  private async load(key: string, url: string, sheet: Sheet | null): Promise<THREE.Material> {
     const { width, height, seamless } = sheet ?? {
       width: 1,
       height: 1,
       seamless: true,
     };
-    const args = [`${FOLDER}/${id}-v${VERSION[id] ?? 1}.webp`, 'height', !seamless] as const;
+    const args = [url, 'height', !seamless] as const;
     const picture = await this.textures.use(...args).catch(() => null);
     const release = () => this.textures.release(...args);
-    if (id !== this.id) {
+    if (key !== this.worn) {
       // (another one was picked meanwhile)
       if (picture) release();
-      return this.id ? this.underside : this.rubber;
+      return this.worn ? this.underside : this.rubber;
     }
     if (!picture) {
-      this.id = null;
+      this.worn = null;
       return this.rubber;
     }
     // (in the engine pictures lie upside down, see LeatherTextures)

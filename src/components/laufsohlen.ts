@@ -33,8 +33,8 @@ export const gummiHex = (sohle: Laufsohle, farbe: string) => GUMMI[farbe] ?? soh
 /** The sole as the 3D shoe wears it; one with a heel of its own is thinner at the front than at the back */
 export function trittIn3d(sohle: Laufsohle, farbe: string): Outsole {
   const staerke = sohle.item.thickness[0] || 4;
-  const { profil: id, vorn } = sohle;
-  return { id, color: gummiHex(sohle, farbe), mm: vorn ?? staerke, ...(vorn && { heelMm: Math.max(staerke, vorn) }) };
+  const { profil: tread, vorn } = sohle;
+  return { id: null, tread, color: gummiHex(sohle, farbe), mm: vorn ?? staerke, ...(vorn && { heelMm: Math.max(staerke, vorn) }) };
 }
 
 /** The Laufsohle that is chosen; null: none yet, or the technician's choice */

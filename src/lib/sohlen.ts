@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getSoles, type SohlenEintrag } from './api';
-import type { OutsoleId } from './shoe3d/sole/soleData';
+import type { Tread } from './shoe3d/sole/soleData';
 
 export type SoleColor = 'Black' | 'White' | 'Brown' | 'Grey' | 'Blue' | 'Beige';
 
@@ -31,7 +31,7 @@ const GRUPPE: Record<string, Sohlengruppe> = { plate: 'platte', walking: 'laufso
 
 export interface Laufsohle {
   /** The tread the 3D shoe shows; null: plain rubber */
-  profil: OutsoleId | null;
+  profil: Tread | null;
   gruppe: Sohlengruppe;
   /** mm at the front, of a sole with a heel of its own: the catalogue's Stärke is that heel */
   vorn?: number;
@@ -93,7 +93,9 @@ const laufsohlenAus = (eintraege: SohlenEintrag[]): Laufsohle[] =>
       const gruppe = GRUPPE[eintrag.category ?? ''];
       if (!gruppe) return [];
       const vorn = gruppe === 'absatz' ? eintrag.front_mm : null;
-      return [{ profil: eintrag.tread_3d ?? null, gruppe, ...(vorn && { vorn }), item: alsSohle(eintrag) }];
+      const [breite, hoehe] = eintrag.tread_tile ?? [];
+      const profil = eintrag.tread_3d ? { url: eintrag.tread_3d, ...(breite && hoehe && { tile: [breite, hoehe] as [number, number] }) } : null;
+      return [{ profil, gruppe, ...(vorn && { vorn }), item: alsSohle(eintrag) }];
     });
 
 async function laden() {
