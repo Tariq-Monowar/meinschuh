@@ -58,6 +58,8 @@ export interface Modell {
   text: string;
   /** „Damen“, „Herren“; both for unisex shoes */
   geschlecht: string[];
+  /** Hidden in the admin panel: not in the list */
+  versteckt: boolean;
   /** The catalogue photo ('' where there is none) */
   foto: string;
   klett: boolean;
@@ -95,6 +97,8 @@ export interface SammlungSchuh {
   description: string | null;
   verschlussart: string | null;
   image: string | null;
+  /** Switched off in the admin panel: not in the list; a design already sent for it still opens */
+  is_hidden?: boolean;
   three_d_model: string | null;
   three_d_model_config: {
     bytes: number;
@@ -196,12 +200,14 @@ export function ausSammlung(roh: SammlungSchuh): Modell {
     kategorie,
     text: roh.description?.trim() ?? '',
     geschlecht: geschlechter(roh.gender),
+    versteckt: Boolean(roh.is_hidden),
   };
   const klettLaut = /klett|velcro/i.test(roh.verschlussart ?? '');
   const config = roh.three_d_model_config;
 
   if (roh.three_d_model && config && roh.designs.length) {
-    const varianten: Variante[] = roh.designs.map((design) => ({
+    // (the Original shows the shoe's own picture from the admin panel, the same one the partner sees)
+    const varianten: Variante[] = roh.designs.map((design, i) => ({
       id: design.id,
       name: design.name,
       leder: design.leder,
@@ -211,7 +217,7 @@ export function ausSammlung(roh: SammlungSchuh): Modell {
       sohle: design.sohle ?? null,
       aufbau: design.aufbau ?? null,
       futter: design.futter ?? null,
-      bild: design.image ?? undefined,
+      bild: (i ? design.image : (roh.image ?? design.image)) ?? undefined,
     }));
     const poster = varianten[0].bild ?? roh.image ?? '';
     return {
@@ -254,12 +260,13 @@ export function ausSammlung(roh: SammlungSchuh): Modell {
 }
 
 /**
- * The collection as the customer sees it: a 3D shoe the catalogue holds twice (Sibiu: same name, same parts, same
+ * The collection as the customer sees it: without the shoes the admin panel hides, and a 3D shoe the catalogue holds twice (Sibiu: same name, same parts, same
  * designs) shows once. The other stays reachable by its address, for designs already sent.
  */
 export function ohneDoppelte(modelle: Modell[]): Modell[] {
   const da = new Set<string>();
-  return modelle.filter(({ drei, name, geschlecht, kategorie, teile, varianten }) => {
+  return modelle.filter(({ versteckt, drei, name, geschlecht, kategorie, teile, varianten }) => {
+    if (versteckt) return false;
     if (!drei) return true;
     const wer = JSON.stringify([name.trim().toLowerCase(), geschlecht, kategorie, teile, varianten.map((eine) => eine.name)]);
     return !da.has(wer) && Boolean(da.add(wer));

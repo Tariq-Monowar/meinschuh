@@ -306,12 +306,15 @@ function Reiter({
   werte,
   wert,
   onWert,
+  zahlen,
   className,
 }: {
   name: string;
   werte: { wert: string | null; text: string; anzahl?: number }[];
   wert: string | null;
   onWert: (wert: string | null) => void;
+  /** Shows how many shoes each choice has */
+  zahlen?: boolean;
   className?: string;
 }) {
   return (
@@ -325,7 +328,7 @@ function Reiter({
             aria-pressed={on}
             onClick={() => onWert(einer.wert)}
             className={cn(
-              'relative h-13 flex-none cursor-pointer text-[16px] whitespace-nowrap transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-[#1f2421] after:transition-transform after:duration-200',
+              'relative flex h-12 flex-none cursor-pointer items-center gap-1.5 text-[15px] whitespace-nowrap transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-[#1f2421] after:transition-transform after:duration-200',
               on ? 'text-[#1f2421]' : 'text-[#6b706c] after:scale-x-0 hover:text-[#1f2421]'
             )}
           >
@@ -336,7 +339,12 @@ function Reiter({
               </span>
               <span className={cn(on && 'font-semibold')}>{einer.text}</span>
             </span>
-            {einer.anzahl ? <span className="sr-only">, {einer.anzahl} Modelle</span> : null}
+            {einer.anzahl ? (
+              <span className={zahlen ? 'text-[13px] text-[#6b706c] tabular-nums' : 'sr-only'}>
+                {einer.anzahl}
+                <span className="sr-only"> Modelle</span>
+              </span>
+            ) : null}
           </button>
         );
       })}
@@ -345,6 +353,28 @@ function Reiter({
 }
 
 const WER = [{ wert: null, text: 'Alle' }, ...BEIDE.map((wer) => ({ wert: wer, text: wer }))];
+
+/** Alle / Damen / Herren as one small switch, the same as in the partner's catalogue */
+function WerWahl({ wer, onWer, className }: { wer: string | null; onWer: (wer: string | null) => void; className?: string }) {
+  return (
+    <div role="group" aria-label="Für wen" className={cn('inline-flex h-11 flex-none gap-0.5 rounded-[10px] bg-[#efede8] p-1', className)}>
+      {WER.map(({ wert, text }) => (
+        <button
+          key={text}
+          type="button"
+          aria-pressed={wert === wer}
+          onClick={() => onWer(wert)}
+          className={cn(
+            'cursor-pointer rounded-[7px] px-4 text-[15px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1f2421]',
+            wert === wer ? 'bg-white text-[#1f2421] shadow-[0_1px_2px_rgba(31,36,33,.14)]' : 'text-[#5b605c] hover:text-[#1f2421]'
+          )}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function Kollektion({
   kollektion: { modelle, fertig, fehler, nochmal },
@@ -411,63 +441,22 @@ function Kollektion({
     <section id="kollektion" className="scroll-mt-14 pt-8 pb-16 min-[860px]:pt-10">
       <div ref={gross} className={SPALTE}>
         <div className="flex flex-wrap items-center justify-between gap-x-10 gap-y-4">
-          <h2 className="text-[clamp(28px,3.4vw,42px)] leading-[1.1] font-bold tracking-[-.025em]">Unsere Kollektion</h2>
+          <h2 className="text-[clamp(26px,2.6vw,34px)] leading-[1.15] font-bold tracking-[-.02em]">Unsere Kollektion</h2>
           <Suchfeld feld={feld} wert={suche} sucht={sucht} onWert={(neu) => aendern({ suche: neu })} />
         </div>
-        {/* first for whom, on a line of its own … */}
-        <div className="mt-5 flex items-end justify-between gap-6 border-b border-[#dcd8d0] min-[860px]:mt-7">
-          <div role="group" aria-label="Für wen" className="flex max-[859px]:flex-1 min-[860px]:gap-10">
-            {WER.map(({ wert, text }) => {
-              const on = wert === wer;
-              return (
-                <button
-                  key={text}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => aendern({ wer: wert })}
-                  className={cn(
-                    'relative -mb-px h-13 cursor-pointer text-[18px] font-semibold transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-[#1f2421] after:transition-transform after:duration-200 max-[859px]:flex-1 min-[860px]:h-14 min-[860px]:text-[21px]',
-                    on ? 'text-[#1f2421]' : 'text-[#6b706c] after:scale-x-0 hover:text-[#1f2421]'
-                  )}
-                >
-                  {text}
-                </button>
-              );
-            })}
-          </div>
-          {/* (here and not beside the kinds: those get more or fewer, the switch must never move) */}
-          <div className="mb-2 flex flex-none items-center gap-7 max-[859px]:hidden">
-            <Nur3d an={nur3d} onWechsel={(an) => aendern({ nur3d: an })} />
-            <Sortieren filter={filter} aendern={aendern} />
-          </div>
-        </div>
-        {/* … then which kind, quieter below it */}
-        <div className="mt-3 min-[860px]:mt-4">
-          <div
-            role="group"
-            aria-label="Kategorie"
-            className="flex min-h-11 gap-6 overflow-x-auto [scrollbar-width:none] max-[859px]:-mx-4 max-[859px]:px-4 min-[860px]:gap-8 [&::-webkit-scrollbar]:hidden"
-          >
-            {arten.map(({ wert, text, anzahl: davon }) => {
-              const on = wert === kategorie;
-              return (
-                <button
-                  key={wert}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => waehle(wert)}
-                  className={cn(
-                    'flex min-h-11 flex-none cursor-pointer items-center gap-1.5 text-[16px] whitespace-nowrap transition-colors',
-                    on ? 'font-semibold text-[#1f2421]' : 'text-[#6b706c] hover:text-[#1f2421]'
-                  )}
-                >
-                  {text}
-                  <span className="text-[13px] font-normal text-[#6b706c] tabular-nums">{davon || ''}</span>
-                </button>
-              );
-            })}
-          </div>
-          <div className="mt-1 flex items-center justify-between gap-x-5 min-[860px]:hidden">
+        {/* which kind … */}
+        <Reiter
+          name="Kategorie"
+          werte={arten}
+          wert={kategorie}
+          onWert={(name) => waehle(name ?? 'Alle')}
+          zahlen
+          className="mt-4 overflow-x-auto border-b border-[#e3dfd7] [scrollbar-width:none] max-[859px]:-mx-4 max-[859px]:px-4 min-[860px]:mt-5 [&::-webkit-scrollbar]:hidden"
+        />
+        {/* … and below it, all in one size: for whom, only 3D, the order */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <WerWahl wer={wer} onWer={(neu) => aendern({ wer: neu })} className="max-[559px]:w-full max-[559px]:*:flex-1" />
+          <div className="flex items-center gap-x-7 max-[559px]:w-full max-[559px]:justify-between">
             <Nur3d an={nur3d} onWechsel={(an) => aendern({ nur3d: an })} />
             <Sortieren filter={filter} aendern={aendern} />
           </div>
@@ -483,7 +472,7 @@ function Kollektion({
         )}
       >
         <div className={cn(SPALTE, 'flex items-center justify-between gap-x-6')}>
-          <Reiter name="Für wen" werte={WER} wert={wer} onWert={(neu) => aendern({ wer: neu })} className="flex-none max-[859px]:gap-5" />
+          <WerWahl wer={wer} onWer={(neu) => aendern({ wer: neu })} className="my-1.5 max-[859px]:*:px-3" />
           <Reiter
             name="Kategorie"
             werte={arten}
@@ -518,7 +507,7 @@ function Kollektion({
         <div id="modelle" className="scroll-mt-28 min-[701px]:scroll-mt-31">
           {gruppen.map(({ name, schuhe }) => (
             <div key={name} className="pt-5 not-first:pt-14 min-[860px]:pt-6 min-[860px]:not-first:pt-22">
-              <h3 className="mb-3.5 flex items-baseline gap-2.5 text-[23px] leading-tight font-bold tracking-[-.02em] min-[860px]:mb-5 min-[860px]:text-[30px]">
+              <h3 className="mb-3.5 flex items-baseline gap-2.5 text-[20px] leading-tight font-semibold tracking-[-.01em] min-[860px]:mb-4 min-[860px]:text-[22px]">
                 {name}
                 <span className="text-[15px] font-normal tracking-normal text-[#6b706c]">
                   {schuhe.length} {schuhe.length === 1 ? 'Modell' : 'Modelle'}
@@ -636,7 +625,7 @@ function Suchfeld({
         autoComplete="off"
         autoCorrect="off"
         spellCheck={false}
-        className="h-13 w-full rounded-full border border-[#dcd8d0] bg-white pr-13 pl-12.5 text-[16px] text-[#1f2421] transition-[border-color,box-shadow] outline-none placeholder:text-[#6b706c] hover:border-[#a9a59c] focus:border-[#1f2421] focus:shadow-[0_0_0_3px_rgba(31,36,33,.08)] [&::-webkit-search-cancel-button]:hidden"
+        className="h-11 w-full rounded-[10px] border border-[#dcd8d0] bg-white pr-13 pl-12.5 text-[16px] text-[#1f2421] transition-[border-color,box-shadow] outline-none placeholder:text-[#6b706c] hover:border-[#a9a59c] focus:border-[#1f2421] focus:shadow-[0_0_0_3px_rgba(31,36,33,.08)] [&::-webkit-search-cancel-button]:hidden"
       />
       {wert ? (
         <button
@@ -657,8 +646,8 @@ function Suchfeld({
 
 function Nur3d({ an, onWechsel }: { an: boolean; onWechsel: (an: boolean) => void }) {
   return (
-    <Schalter an={an} onWechsel={onWechsel} className="text-[13.5px] whitespace-nowrap text-[#1f2421] min-[560px]:text-[15px]">
-      Nur Modelle mit 3D-Ansicht
+    <Schalter an={an} onWechsel={onWechsel} className="text-[15px] whitespace-nowrap text-[#1f2421]">
+      Nur mit 3D-Ansicht
     </Schalter>
   );
 }
@@ -670,7 +659,7 @@ function Sortieren({ filter, aendern, className }: { filter: Filter; aendern: (t
       <select
         value={filter.sortierung}
         onChange={(event) => aendern({ sortierung: event.target.value as Sortierung })}
-        className="min-h-10 cursor-pointer appearance-none bg-transparent pr-6 text-right text-[13.5px] text-[#1f2421] min-[560px]:text-[15px]"
+        className="min-h-10 cursor-pointer appearance-none bg-transparent pr-6 text-right text-[15px] text-[#1f2421]"
       >
         <option value="beliebt">Beliebtheit</option>
         <option value="name">Name A–Z</option>
